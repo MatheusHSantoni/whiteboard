@@ -9,10 +9,11 @@ import { MAX_IMAGE_DIMENSION, type Shape } from "../../types/shapes";
 type BoardImageProps = {
   shape: Extract<Shape, { type: "image" }>;
   selected?: boolean;
+  selectionColor: string;
   onResize?: (id: string, width: number, height: number) => void;
 };
 
-export default function BoardImage({ shape, selected, onResize }: BoardImageProps) {
+export default function BoardImage({ shape, selected, selectionColor, onResize }: BoardImageProps) {
   const [image, setImage] = useState<HTMLImageElement>();
   const imageNode = useRef<KonvaImage>(null);
   const transformer = useRef<KonvaTransformer>(null);
@@ -52,6 +53,14 @@ export default function BoardImage({ shape, selected, onResize }: BoardImageProp
         <Transformer
           ref={transformer}
           enabledAnchors={["bottom-right"]}
+          borderStroke={selectionColor}
+          borderStrokeWidth={2}
+          borderDash={[5, 3]}
+          anchorFill="#5b38db"
+          anchorStroke="#fff"
+          anchorStrokeWidth={2}
+          anchorCornerRadius={8}
+          anchorSize={14}
           rotateEnabled={false}
           flipEnabled={false}
           keepRatio

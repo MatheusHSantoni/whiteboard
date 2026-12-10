@@ -73,6 +73,8 @@ export default function BoardLibrary({ server }: { server: boolean }) {
     }
   }
 
+  const activeBoard = boards.find(({ id }) => id === activeId);
+
   function navigation(locked: boolean) {
     return (
       <>
@@ -87,12 +89,6 @@ export default function BoardLibrary({ server }: { server: boolean }) {
             </select>
           </label>
         )}
-        {activeId && (
-          <button type="button" disabled={locked || creating || deleting} onClick={() => void deleteBoard()}>
-            {deleting ? "Excluindo…" : "Excluir Board"}
-          </button>
-        )}
-        {deleteError && <p role="alert" className="message">{deleteError}</p>}
         <details open={boards.length === 0 ? true : undefined}>
           <summary>Novo Board</summary>
           <form className="board-library" onSubmit={(event) => void addBoard(event)}>
@@ -106,7 +102,20 @@ export default function BoardLibrary({ server }: { server: boolean }) {
     );
   }
 
-  if (activeId) return <Editor key={activeId} boardId={activeId} storage={storage} server={server} deleting={deleting} navigation={navigation} />;
+  if (activeBoard) return (
+    <Editor
+      key={activeId}
+      boardId={activeId}
+      boardName={activeBoard.name}
+      storage={storage}
+      server={server}
+      deleting={deleting}
+      deleteDisabled={creating || deleting}
+      deleteError={deleteError}
+      onDeleteBoard={() => void deleteBoard()}
+      navigation={navigation}
+    />
+  );
 
   return (
     <main className="app">

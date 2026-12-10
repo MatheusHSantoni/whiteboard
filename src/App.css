@@ -127,7 +127,7 @@ p { margin: 0; }
   z-index: 4;
 }
 
-.tool-dock[data-align="right"] > .shortcuts > .shortcut-list {
+.tool-dock[data-align="right"] .tool-dock-primary > .shortcuts > .shortcut-list {
   left: auto;
   right: 0;
 }
@@ -139,11 +139,14 @@ p { margin: 0; }
 
 .dock-grip:active { cursor: grabbing; }
 
+.tool-dock-primary,
 .drawing-tools {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
 }
+
+.tool-dock-primary { align-items: center; min-width: 0; }
 
 .style-dock {
   display: flex;
@@ -151,6 +154,9 @@ p { margin: 0; }
   gap: 4px;
   flex-wrap: wrap;
   max-width: 100%;
+  margin-inline-start: 4px;
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid #d7dbea;
 }
 
 .style-dock .fill-menu > .shortcut-list {
@@ -168,7 +174,55 @@ p { margin: 0; }
 }
 
 .board-editor .app-header { gap: 4px 10px; }
-.board-editor h1 { font-size: 1.05rem; }
+.board-editor h1 {
+  font-size: 1.15rem;
+  min-width: 0;
+  max-width: min(100%, 24rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.board-editor .board-library { min-width: 0; }
+.board-editor .board-library select { max-width: min(12rem, 50vw); }
+
+.board-grid-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.board-grid-toggle input { accent-color: #583ce0; }
+.board-surface .surface-label { min-width: auto; }
+.board-actions { position: relative; z-index: 5; }
+
+.board-actions > summary {
+  border: 1px solid #d7dbea;
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.board-action-list {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(100% + 4px);
+  display: grid;
+  gap: 4px;
+  min-width: 9rem;
+  padding: 5px;
+  border: 1px solid #d7dbea;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 8px 26px #222d4922;
+}
+
+.board-action-list button { text-align: start; }
+.board-action-list .delete-board { color: #982939; }
+
+.board-editor .instructions { min-height: 1.5em; }
 .board-editor .app-header :is(.save-status, .board-surface, .board-library label) { font-size: 0.75rem; }
 .board-editor .board-header-controls { gap: 8px; }
 .board-editor .board-view-controls { gap: 2px; }
@@ -233,7 +287,8 @@ button:focus-visible {
 .toolbar button[aria-pressed="true"] {
   border-color: #7964e9;
   color: #442db5;
-  background: #ede9ff;
+  background: #e9e2ff;
+  box-shadow: inset 0 0 0 1px #7964e9;
 }
 
 .tool-icon {
@@ -390,6 +445,26 @@ button:focus-visible {
   background-image: radial-gradient(circle, #414141 1px, transparent 1px);
 }
 
+.quadro[data-grid="hidden"] { background-image: none; }
+
+.selection-announcement {
+  position: absolute;
+  inset-inline-start: 12px;
+  top: 12px;
+  pointer-events: none;
+}
+
+.selection-count {
+  display: inline-block;
+  padding: 5px 9px;
+  border: 1px solid #d7cef9;
+  border-radius: 8px;
+  background: #f4f0ff;
+  color: #442db5;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
 .quadro[data-surface="dark"] .text-editor { caret-color: #fff; }
 .quadro[data-surface="dark"] .text-format { color: #293452; }
 
@@ -505,3 +580,33 @@ button:focus-visible {
 .board-dialog::backdrop { background: rgb(20 24 40 / 45%); }
 .board-dialog h2 { margin: 0 0 0.75rem; font-size: 1.1rem; }
 .board-dialog-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+@media (max-width: 560px) {
+  .tool-dock { width: 100%; gap: 6px; padding: 6px; }
+  .tool-dock-primary { width: 100%; display: grid; grid-template-columns: auto auto minmax(0, 1fr); }
+  .drawing-tools { flex-wrap: nowrap; overflow-x: auto; padding: 3px; }
+  .drawing-tools > * { flex-shrink: 0; }
+  .style-dock {
+    width: 100%;
+    margin: 0;
+    padding: 6px 0 0;
+    border-inline-start: 0;
+    border-top: 1px solid #d7dbea;
+  }
+
+  .tool-dock :is(.icon-tool-button, .compact-style, .shortcuts > summary, .style-dock > button, .color-swatch) {
+    min-height: 40px;
+    min-width: 40px;
+  }
+
+  .tool-dock .shortcuts > summary { align-content: center; }
+  .tool-dock .shortcuts { position: static; }
+  .tool-dock .shortcuts > .shortcut-list {
+    inset-inline: 0;
+    width: auto;
+    max-height: 50dvh;
+    overflow-y: auto;
+  }
+
+  .board-editor .instructions { min-height: 3em; }
+}

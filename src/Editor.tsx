@@ -17,6 +17,13 @@ const PASTE_OFFSET = 20;
 
 const BOARD_SURFACES = [[255, 255, 255], [255, 253, 243], [18, 18, 18]] as const;
 
+function closeBoardActions(button: HTMLButtonElement) {
+  const menu = button.closest("details");
+  if (!menu) return;
+  menu.open = false;
+  menu.querySelector("summary")?.focus();
+}
+
 function getBoardSurface(percent: number) {
   const [start, end] = percent <= 50 ? BOARD_SURFACES.slice(0, 2) : BOARD_SURFACES.slice(1);
   const progress = (percent <= 50 ? percent : percent - 50) / 50;
@@ -51,8 +58,12 @@ const instructions: Record<Tool, string> = {
   text: "Clique no quadro e digite. Enter confirma e Esc cancela.",
 };
 
-export function Editor({ boardId, storage, server, deleting, navigation }: {
+export function Editor({ boardId, boardName, storage, server, deleting, deleteDisabled, deleteError, onDeleteBoard, navigation }: {
   boardId: string;
+  boardName: string;
+  deleteDisabled: boolean;
+  deleteError: string;
+  onDeleteBoard: () => void;
   storage: BoardStorage;
   server: boolean;
   deleting: boolean;
@@ -67,6 +78,7 @@ export function Editor({ boardId, storage, server, deleting, navigation }: {
   const [selection, setSelectedIds] = useState<string[]>([]);
   const [surfacePercent, setSurfacePercent] = useState(50);
   const surface = getBoardSurface(surfacePercent);
+  const [showGrid, setShowGrid] = useState(true);
   const [zoom, setZoom] = useState(100);
   const boardArea = useRef<HTMLDivElement>(null);
   const drawingLayer = useRef<Layer>(null);
@@ -301,7 +313,7 @@ export function Editor({ boardId, storage, server, deleting, navigation }: {
   return (
     <main className="app board-editor">
       <header className="app-header">
-        <h1>Whiteboard</h1>
+        <h1 className="board-title" title={boardName}>{boardName}</h1>
         <div className="board-library">
           {navigation?.(board.dirty || importing || replaced)}
         </div>
@@ -309,6 +321,7 @@ export function Editor({ boardId, storage, server, deleting, navigation }: {
           {!disabled && !board.saveFailed && <span className="save-status" role="status">{status}</span>}
           <div className="board-view-controls">
             <label className="board-surface">
+              <span className="surface-label">Fundo</span>
               <input
                 type="range"
                 min={0}
@@ -321,9 +334,29 @@ export function Editor({ boardId, storage, server, deleting, navigation }: {
               />
               <span aria-hidden="true">{surfacePercent}%</span>
             </label>
-            <button type="button" disabled={!canExport && !board.saveConflict} onClick={() => exportDialog.current?.showModal()}>
-              Exportar
-            </button>
+            <label className="board-grid-toggle">
+              <input type="checkbox" checked={showGrid} onChange={(event) => setShowGrid(event.currentTarget.checked)} />
+              Mostrar grade
+            </label>
+            <details className="board-actions" onKeyDown={(event) => {
+              if (event.key !== "Escape") return;
+              event.currentTarget.open = false;
+              event.currentTarget.querySelector("summary")?.focus();
+            }} onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+            }}>
+              <summary>Ações do quadro</summary>
+              <div className="board-action-list">
+                <button type="button" disabled={!canExport && !board.saveConflict} onClick={(event) => {
+                  closeBoardActions(event.currentTarget);
+                  exportDialog.current?.showModal();
+                }}>Exportar</button>
+                <button type="button" className="delete-board" disabled={board.dirty || importing || replaced || deleteDisabled} onClick={(event) => {
+                  closeBoardActions(event.currentTarget);
+                  onDeleteBoard();
+                }}>{deleting ? "Excluindo…" : "Excluir Board"}</button>
+              </div>
+            </details>
           </div>
         </div>
       </header>
@@ -349,6 +382,7 @@ export function Editor({ boardId, storage, server, deleting, navigation }: {
           <form method="dialog"><button>Cancelar</button></form>
         </div>
       </dialog>
+      {deleteError && <p role="alert" className="message">{deleteError}</p>}
       {exportError && <p className="message" role="alert">{exportError}</p>}
 
       {imageError && <p className="message" role="alert">{imageError}</p>}
@@ -394,6 +428,7 @@ export function Editor({ boardId, storage, server, deleting, navigation }: {
             strokeWidth={strokeWidth}
             scale={zoom / 100}
             surface={surface}
+            showGrid={showGrid}
             onErase={eraseAt}
             selectedIds={exportingPng ? [] : selectedIds}
             onSelect={setSelectedIds}
@@ -406,6 +441,11 @@ export function Editor({ boardId, storage, server, deleting, navigation }: {
             onResize={changeShapeSize}
             onArrowBend={changeArrowBend}
           />
+          <div className="selection-announcement" aria-live="polite">
+            {!disabled && tool === "select" && selectedIds.length > 1 && (
+              <span className="selection-count">{selectedIds.length} elementos selecionados</span>
+            )}
+          </div>
           <div className="zoom-controls" role="group" aria-label="Zoom do quadro">
             <button
               type="button"
@@ -425,19 +465,17 @@ export function Editor({ boardId, storage, server, deleting, navigation }: {
           </div>
         </div>
       </div>
-      {!disabled && (tool !== "select" || selectedIds.length > 0) && (
-        <p className="instructions">
-          {tool === "select" && selectedIds.length > 1
-            ? `${selectedIds.length} elementos selecionados. Arraste para mover ou use Ctrl + C para copiar.`
-            : selected?.type === "text" ? "Dê dois cliques para editar ou arraste a alça roxa para mudar a largura do texto." :
+      <p className="instructions">
+        {!disabled && (tool !== "select" || selectedIds.length === 1) && <>
+          {selected?.type === "text" ? "Dê dois cliques para editar ou arraste a alça roxa para mudar a largura do texto." :
             selected?.type === "line" ? "Arraste a ponta roxa para redimensionar a linha ou o ponto branco para ajustar a curva." :
             selected?.type === "arrow" ? "Arraste a ponta roxa para redimensionar a seta ou o ponto branco para ajustar a curva." :
             selected?.type === "image" ? "Arraste a alça no canto da imagem para redimensionar." :
             selected && ["square", "rectangle", "circle"].includes(selected.type)
               ? "Arraste a alça roxa para redimensionar a forma." : instructions[tool]}
           {strokeWidth !== undefined && ` ${tool === "erase" ? "Diâmetro" : "Espessura"}: ${strokeWidth} px (+ / −).`}
-        </p>
-      )}
+        </>}
+      </p>
     </main>
   );
 }

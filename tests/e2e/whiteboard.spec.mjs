@@ -9,6 +9,15 @@ async function drag(page, canvas, start, end) {
   await page.mouse.up();
 }
 
+function boardActions(page) {
+  return page.getByText("Ações do quadro", { exact: true });
+}
+
+async function openExport(page) {
+  await boardActions(page).click();
+  await page.getByRole("button", { name: "Exportar", exact: true }).click();
+}
+
 test("transfere a edição para a aba mais nova e mantém os formatos de exportação", async ({ page, context }) => {
   await page.goto("/");
   await expect(page.getByRole("status")).toHaveText("Salvo neste navegador");
@@ -29,7 +38,7 @@ test("transfere a edição para a aba mais nova e mantém os formatos de exporta
   await expect(newest.getByRole("button", { name: "Borracha" })).toBeEnabled();
 
   const pngDownload = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Exportar", exact: true }).click();
+  await openExport(page);
   await page.getByRole("button", { name: "Imagem (PNG)" }).click();
   const pngFile = await pngDownload;
   expect(pngFile.suggestedFilename()).toBe("board.png");
@@ -39,7 +48,7 @@ test("transfere a edição para a aba mais nova e mantém os formatos de exporta
   expect(png.readUInt32BE(20)).toBe(42);
 
   const backupDownload = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Exportar", exact: true }).click();
+  await openExport(page);
   await page.getByRole("button", { name: "Board (JSON)" }).click();
   const backup = JSON.parse(await readFile(await (await backupDownload).path(), "utf8"));
   expect(backup.shapes).toHaveLength(1);
@@ -70,7 +79,7 @@ test("mantém o desenho ao pressionar atalhos com o diálogo de exportação abe
   await page.keyboard.press("Alt+v");
   await canvas.click({ position: { x: 60, y: 70 } });
 
-  await page.getByRole("button", { name: "Exportar", exact: true }).click();
+  await openExport(page);
   const dialog = page.getByRole("dialog", { name: "Exportar Board" });
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Delete");
@@ -114,16 +123,16 @@ test("descarta o desenho quando o ponteiro é cancelado sobre uma forma", async 
   ]);
 });
 
-test("organiza as ferramentas e mantém Exportar abaixo do controle de fundo", async ({ page }) => {
+test("organiza as ferramentas e mantém as ações abaixo do controle de fundo", async ({ page }) => {
   await page.goto("/");
   const tools = page.locator(".tool-dock");
   const styles = tools.getByRole("group", { name: "Estilo do elemento" });
   const canvas = page.getByRole("region", { name: "Área de desenho" });
-  const exportar = page.getByRole("button", { name: "Exportar", exact: true });
+  const actions = boardActions(page);
   const background = page.getByRole("slider", { name: "Fundo da lousa" });
 
   await expect(tools.getByRole("button", { name: "Seta" })).toBeEnabled();
-  expect((await exportar.boundingBox()).y).toBeGreaterThan((await background.boundingBox()).y);
+  expect((await actions.boundingBox()).y).toBeGreaterThan((await background.boundingBox()).y);
   const canvasBox = await canvas.boundingBox();
   const toolsBox = await tools.boundingBox();
   const styleBox = await styles.boundingBox();
@@ -139,6 +148,16 @@ test("organiza as ferramentas e mantém Exportar abaixo do controle de fundo", a
   expect(panel.y + panel.height).toBeLessThan(mobileTools.y + mobileTools.height);
   expect(mobileTools.y + mobileTools.height).toBeLessThan((await canvas.boundingBox()).y);
   expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth)).toBe(390);
+  await page.setViewportSize({ width: 320, height: 740 });
+  expect((await tools.getByRole("button", { name: "Selecionar" }).boundingBox()).height).toBeGreaterThanOrEqual(40);
+  expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth)).toBe(320);
+
+  const grid = page.getByRole("checkbox", { name: "Mostrar grade" });
+  await expect(grid).toBeChecked();
+  await grid.uncheck();
+  await expect(canvas).toHaveCSS("background-image", "none");
+  await grid.check();
+  await expect(canvas).toHaveCSS("background-image", /radial-gradient/);
 });
 
 test("desliza a barra apenas na faixa superior, sem ultrapassar a página", async ({ page }) => {
@@ -346,7 +365,9 @@ test("salva automaticamente desenhos e edições e recupera após recarregar", a
 test("desenha, salva e seleciona um círculo após recarregar", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("option", { name: "Board principal" })).toBeAttached();
+  await boardActions(page).click();
   await expect(page.getByRole("button", { name: "Exportar", exact: true })).toBeEnabled();
+  await boardActions(page).press("Escape");
   const canvas = page.locator("canvas").first();
 
   await page.keyboard.press("Alt+c");
@@ -366,7 +387,9 @@ test("desenha, salva e seleciona um círculo após recarregar", async ({ page })
   ]);
 
   await page.reload();
+  await boardActions(page).click();
   await expect(page.getByRole("button", { name: "Exportar", exact: true })).toBeEnabled();
+  await boardActions(page).press("Escape");
   await canvas.click({ position: { x: 100, y: 100 } });
   await fillMenu.click();
   await expect(fill).toHaveValue("#ffec9a");
@@ -380,7 +403,9 @@ test("desenha, salva e seleciona um círculo após recarregar", async ({ page })
     expect.objectContaining({ type: "circle", noFill: true, fillColor: "#ffec9a" }),
   ]);
   await page.reload();
+  await boardActions(page).click();
   await expect(page.getByRole("button", { name: "Exportar", exact: true })).toBeEnabled();
+  await boardActions(page).press("Escape");
   await canvas.click({ position: { x: 150, y: 100 } });
   await fillMenu.click();
   await expect(noFill).toHaveAttribute("aria-pressed", "true");
@@ -651,7 +676,7 @@ test("preserva o backup local e recarrega a revisão do servidor após um confli
   await reload.click();
   await drag(page, canvas, { x: 100, y: 50 }, { x: 150, y: 90 });
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Exportar", exact: true }).click();
+  await openExport(page);
   await page.getByRole("button", { name: "Board (JSON)" }).click();
   const { readFile } = await import("node:fs/promises");
   const backup = JSON.parse(await readFile(await (await download).path(), "utf8"));

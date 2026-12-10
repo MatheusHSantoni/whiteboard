@@ -64,6 +64,7 @@ type WhiteboardProps = {
   strokeWidth?: number;
   scale: number;
   surface: { color: string; dark: boolean };
+  showGrid: boolean;
   onErase: (ids: string[], from: Point, to: Point, radius: number, historyGroup: symbol) => void;
   selectedIds: string[];
   onSelect: (ids: string[]) => void;
@@ -87,7 +88,7 @@ function selectionBounds(start: Point, end: Point) {
 }
 
 export default function Whiteboard({
-  layer, tool, drawingStyle, strokeWidth, scale, surface, onErase, selectedIds, onSelect, shapes, disabled, onAdd, onTextEdit, onMove, onImageResize, onResize, onArrowBend,
+  layer, tool, drawingStyle, strokeWidth, scale, surface, showGrid, onErase, selectedIds, onSelect, shapes, disabled, onAdd, onTextEdit, onMove, onImageResize, onResize, onArrowBend,
 }: WhiteboardProps) {
   const container = useRef<HTMLDivElement>(null);
   const [offset, setOffset] = useState<Point>({ x: 0, y: 0 });
@@ -281,6 +282,7 @@ export default function Whiteboard({
       className={`quadro quadro--${tool}${panning ? " quadro--panning" : ""}`}
       aria-label="Área de desenho"
       data-surface={surface.dark ? "dark" : undefined}
+      data-grid={showGrid ? undefined : "hidden"}
       style={{
         cursor: tool === "erase" && !panning ? getEraserCursor(eraserRadius) : undefined,
         backgroundColor: surface.color,
@@ -353,6 +355,7 @@ export default function Whiteboard({
               onChecklistChange={!disabled && (tool === "select" || tool === "text") ? onTextEdit : undefined}
               selectionMode={tool === "select"}
               dark={surface.dark}
+              scale={scale}
               showHandles={selected.size === 1 && selected.has(shape.id)}
               onImageResize={onImageResize}
               onResize={onResize}

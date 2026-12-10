@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Layer as KonvaLayer } from "konva/lib/Layer";
 import type { KonvaEventObject } from "konva/lib/Node";
 import { Layer, Rect, Stage } from "react-konva/lib/ReactKonvaCore.js";
+import { isConnector, moveConnectedShapes, type ConnectorEndpoint } from "../../utils/connectors";
 import BoardShape from "../Shapes/BoardShape";
 import InlineTextEditor from "./InlineTextEditor";
 import { createDrawing, DEFAULT_FONT_SIZE, DEFAULT_TEXT_WIDTH, FONTS, MAX_STROKE_POINTS, type FreehandTool, type TextMark, type DrawingTool, type ElementStyle, type Point, type Shape, type Tool } from "../../types/shapes";
@@ -75,6 +76,7 @@ type WhiteboardProps = {
   onMove: (ids: string[], delta: Point) => void;
   onImageResize: (id: string, width: number, height: number) => void;
   onResize: (id: string, point: Point) => void;
+  onConnectorEnd: (id: string, end: ConnectorEndpoint, point: Point, target?: string) => void;
   onArrowBend: (id: string, bend: Point) => void;
 };
 
@@ -88,7 +90,7 @@ function selectionBounds(start: Point, end: Point) {
 }
 
 export default function Whiteboard({
-  layer, tool, drawingStyle, strokeWidth, scale, surface, showGrid, onErase, selectedIds, onSelect, shapes, disabled, onAdd, onTextEdit, onMove, onImageResize, onResize, onArrowBend,
+  layer, tool, drawingStyle, strokeWidth, scale, surface, showGrid, onErase, selectedIds, onSelect, shapes, disabled, onAdd, onTextEdit, onMove, onImageResize, onResize, onArrowBend, onConnectorEnd,
 }: WhiteboardProps) {
   const container = useRef<HTMLDivElement>(null);
   const [offset, setOffset] = useState<Point>({ x: 0, y: 0 });
@@ -223,6 +225,29 @@ export default function Whiteboard({
     });
   }
 
+  function snapConnectorPoint(point: Point): { point: Point; target?: string } {
+    const canvasLayer = layer.current;
+    if (!canvasLayer) return { point };
+    const targets = new Set(shapes.filter((shape) => !isConnector(shape)).map(({ id }) => id));
+    let snap: { point: Point; target?: string } = { point };
+    let bestDistance = 10 / scale;
+    const nodes = canvasLayer.find(".board-shape");
+    for (const node of nodes.reverse()) {
+      if (!targets.has(node.id())) continue;
+      const bounds = node.getClientRect({ relativeTo: canvasLayer, skipShadow: true });
+      const closest = {
+        x: Math.max(bounds.x, Math.min(point.x, bounds.x + bounds.width)),
+        y: Math.max(bounds.y, Math.min(point.y, bounds.y + bounds.height)),
+      };
+      const distance = Math.hypot(closest.x - point.x, closest.y - point.y);
+      if (distance >= bestDistance) continue;
+      snap = { point: closest, target: node.id() };
+      bestDistance = distance;
+      if (distance === 0) break;
+    }
+    return snap;
+  }
+
   function finishGesture(event: KonvaEventObject<PointerEvent>) {
     // O Konva também emite pointerup ao cancelar um ponteiro sobre uma forma.
     if (event.evt.type === "pointercancel") return;
@@ -263,7 +288,17 @@ export default function Whiteboard({
     }
 
     const shape = createDrawing(crypto.randomUUID(), gesture.type, gesture.start, current);
-    if (shape) onAdd({ ...shape, ...gesture.style });
+    if (!shape) return;
+    if (!isConnector(shape)) {
+      onAdd({ ...shape, ...gesture.style });
+      return;
+    }
+    const start = snapConnectorPoint(gesture.start);
+    const end = snapConnectorPoint(current);
+    const snapped = createDrawing(shape.id, shape.type, start.point, end.point);
+    onAdd(snapped && isConnector(snapped)
+      ? { ...snapped, ...gesture.style, startTarget: start.target, endTarget: end.target }
+      : { ...shape, ...gesture.style });
   }
 
   const drawing = gesture?.type === "move" || gesture?.type === "marquee" ? null : gesture;
@@ -272,7 +307,9 @@ export default function Whiteboard({
       ? makeStroke(drawing, "preview", drawing.points)
       : createDrawing("preview", drawing.type, drawing.start, drawing.current)
     : null;
-  const moving = gesture?.type === "move" ? gesture : null;
+  const displayedShapes = gesture?.type === "move"
+    ? moveConnectedShapes(shapes, gesture.ids, { x: gesture.current.x - gesture.start.x, y: gesture.current.y - gesture.start.y })
+    : shapes;
   const marquee = gesture?.type === "marquee" ? selectionBounds(gesture.start, gesture.current) : null;
   const selected = new Set(!disabled && tool === "select" ? selectedIds : []);
 
@@ -343,14 +380,10 @@ export default function Whiteboard({
         onPointerUp={finishGesture}
       >
         <Layer ref={layer} x={offset.x} y={offset.y} scaleX={scale} scaleY={scale}>
-          {shapes.filter((shape) => shape.id !== textPosition?.id).map((shape) => (
+          {displayedShapes.filter((shape) => shape.id !== textPosition?.id).map((shape) => (
             <BoardShape
               key={shape.id}
-              shape={moving?.ids.includes(shape.id) ? {
-                ...shape,
-                x: shape.x + moving.current.x - moving.start.x,
-                y: shape.y + moving.current.y - moving.start.y,
-              } : shape}
+              shape={shape}
               selected={selected.has(shape.id)}
               onChecklistChange={!disabled && (tool === "select" || tool === "text") ? onTextEdit : undefined}
               selectionMode={tool === "select"}
@@ -360,6 +393,10 @@ export default function Whiteboard({
               onImageResize={onImageResize}
               onResize={onResize}
               onArrowBend={onArrowBend}
+              onConnectorEnd={(id, end, point) => {
+                const snap = snapConnectorPoint(point);
+                onConnectorEnd(id, end, snap.point, snap.target);
+              }}
             />
           ))}
           {preview && <BoardShape shape={{ ...preview, ...drawing?.style }} preview />}

@@ -445,7 +445,7 @@ test("redimensiona uma imagem e curva uma seta", async ({ page }) => {
   await drag(page, canvas, { x: 180, y: 100 }, { x: 280, y: 100 });
   await page.keyboard.press("Alt+v");
   await canvas.click({ position: { x: 190, y: 100 } });
-  await expect(page.getByText(/Arraste a ponta roxa/)).toBeVisible();
+  await expect(page.getByText(/Arraste uma das pontas roxas/)).toBeVisible();
   await drag(page, canvas, { x: 230, y: 100 }, { x: 230, y: 145 });
   await drag(page, canvas, { x: 280, y: 100 }, { x: 320, y: 80 });
 
@@ -855,6 +855,38 @@ test("desenha uma linha sem ponta e ajusta a curva pelo ponto de controle", asyn
   await expect.poll(() => page.evaluate(savedShapes)).toEqual([
     expect.objectContaining({ type: "line", dx: 140, dy: -20, bend: { x: 50, y: 45 } }),
   ]);
+});
+
+test("arrasta a ponta inicial, conecta ao retângulo e acompanha seu movimento", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("status")).toHaveText("Salvo neste navegador");
+  const canvas = page.locator("canvas").first();
+  await page.keyboard.press("Alt+s");
+  await drag(page, canvas, { x: 50, y: 50 }, { x: 100, y: 100 });
+  await page.keyboard.press("Alt+l");
+  await drag(page, canvas, { x: 150, y: 75 }, { x: 270, y: 75 });
+  await page.keyboard.press("Alt+v");
+  await canvas.click({ position: { x: 220, y: 75 } });
+  await drag(page, canvas, { x: 150, y: 75 }, { x: 100, y: 75 });
+  const [rectangle] = await page.evaluate(savedShapes);
+  await expect.poll(() => page.evaluate(savedShapes)).toEqual([
+    rectangle,
+    expect.objectContaining({ type: "line", x: 100, y: 75, dx: 170, dy: 0, startTarget: rectangle.id }),
+  ]);
+
+  await page.reload();
+  await expect(page.getByRole("status")).toHaveText("Salvo neste navegador");
+  await drag(page, canvas, { x: 70, y: 70 }, { x: 70, y: 120 });
+  await expect.poll(() => page.evaluate(savedShapes)).toEqual([
+    expect.objectContaining({ id: rectangle.id, y: 100 }),
+    expect.objectContaining({ type: "line", x: 100, y: 125, dx: 170, dy: -50, startTarget: rectangle.id }),
+  ]);
+
+  await canvas.click({ position: { x: 185, y: 100 } });
+  await drag(page, canvas, { x: 100, y: 125 }, { x: 145, y: 155 });
+  await expect.poll(async () => (await page.evaluate(savedShapes))[1]).toMatchObject({
+    x: 145, y: 155, dx: 125, dy: -80, startTarget: undefined,
+  });
 });
 
 test("alterna os fundos e exibe textos antigos e novos em branco no fundo preto", async ({ page }) => {

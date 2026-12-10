@@ -36,15 +36,23 @@ export type TextMark = { index: number; color?: string; highlight?: string; bold
 
 type PositionedShape = Point & ElementStyle & { id: string };
 
-export type Shape = PositionedShape & (
+export type Connector = PositionedShape & {
+  type: "arrow" | "line";
+  dx: number;
+  dy: number;
+  bend?: Point;
+  startTarget?: string;
+  endTarget?: string;
+};
+
+export type Shape = Connector | (PositionedShape & (
   | { type: "square"; size: number }
   | { type: "rectangle"; width: number; height: number }
   | { type: "circle"; radius: number }
-  | { type: "arrow" | "line"; dx: number; dy: number; bend?: Point }
   | { type: "image"; src: string; width: number; height: number }
   | { type: "text"; text: string; marks?: TextMark[]; width?: number }
   | { type: FreehandTool; points: number[]; strokeWidth: number }
-);
+));
 
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -121,6 +129,8 @@ export function isShape(value: unknown): value is Shape {
     case "line":
       return Number.isFinite(shape.dx) && Number.isFinite(shape.dy) &&
         (shape.dx !== 0 || shape.dy !== 0) &&
+        [shape.startTarget, shape.endTarget].every((id) =>
+          id === undefined || (typeof id === "string" && !!id && id !== shape.id)) &&
         (shape.bend === undefined || (typeof shape.bend === "object" && shape.bend !== null &&
           "x" in shape.bend && "y" in shape.bend &&
           Number.isFinite(shape.bend.x) && Number.isFinite(shape.bend.y)));

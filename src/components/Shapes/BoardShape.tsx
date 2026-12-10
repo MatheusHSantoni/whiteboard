@@ -8,6 +8,7 @@ import type { Group as KonvaGroup } from "konva/lib/Group";
 import type { Transformer as KonvaTransformer } from "konva/lib/shapes/Transformer";
 import { Arrow, Circle, Group, Line, Text, Transformer } from "react-konva/lib/ReactKonvaCore.js";
 import { DEFAULT_DRAWING_COLOR, DEFAULT_FILL, DEFAULT_FONT_SIZE, DEFAULT_TEXT_WIDTH, FONTS, resizeShape, type Point, type Shape } from "../../types/shapes";
+import type { ConnectorEndpoint } from "../../utils/connectors";
 import BoardImage from "./BoardImage";
 import Rectangle from "./Rectangle";
 import { textCharacterStyle } from "./textCharacterStyle";
@@ -23,12 +24,13 @@ type BoardShapeProps = {
   preview?: boolean;
   onImageResize?: (id: string, width: number, height: number) => void;
   onResize?: (id: string, point: Point) => void;
+  onConnectorEnd?: (id: string, endpoint: ConnectorEndpoint, point: Point) => void;
   onArrowBend?: (id: string, bend: Point) => void;
   onChecklistChange?: (id: string, text: string, marks: NonNullable<Extract<Shape, { type: "text" }>["marks"]>) => void;
 };
 
 export default function BoardShape({
-  shape: savedShape, selected, selectionMode, showHandles, dark, scale = 1, preview, onImageResize, onResize, onArrowBend, onChecklistChange,
+  shape: savedShape, selected, selectionMode, showHandles, dark, scale = 1, preview, onImageResize, onResize, onArrowBend, onConnectorEnd, onChecklistChange,
 }: BoardShapeProps) {
   const [dragSize, setDragSize] = useState<Point>();
   const shape = dragSize ? resizeShape(savedShape, dragSize) : savedShape;
@@ -43,9 +45,11 @@ export default function BoardShape({
   }, [showOutline, shape]);
 
   const [dragBend, setDragBend] = useState<Point>();
+  const [dragStart, setDragStart] = useState<Point>();
   const isLine = shape.type === "arrow" || shape.type === "line";
+  const start = dragStart ?? { x: 0, y: 0 };
   const curve = dragBend ?? (isLine ? shape.bend : undefined);
-  const bend = isLine ? curve ?? { x: shape.dx / 2, y: shape.dy / 2 } : null;
+  const bend = isLine ? curve ?? { x: (start.x + shape.dx) / 2, y: (start.y + shape.dy) / 2 } : null;
 
   const resizePoint = isLine ? { x: shape.dx, y: shape.dy } :
     shape.type === "rectangle" ? { x: shape.width, y: shape.height } :
@@ -81,7 +85,7 @@ export default function BoardShape({
         )}
         {isLine && (
           <Arrow
-            points={curve ? [0, 0, curve.x, curve.y, shape.dx, shape.dy] : [0, 0, shape.dx, shape.dy]}
+            points={curve ? [start.x, start.y, curve.x, curve.y, shape.dx, shape.dy] : [start.x, start.y, shape.dx, shape.dy]}
             tension={curve ? 0.45 : 0}
             pointerAtEnding={shape.type === "arrow"}
             stroke={stroke}
@@ -108,20 +112,45 @@ export default function BoardShape({
             }}
           />
         )}
+        {showHandles && isLine && (
+          <Circle
+            {...start}
+            radius={6 / scale}
+            hitStrokeWidth={12 / scale}
+            fill={shape.startTarget ? selectionColor : "#5b38db"}
+            stroke="#fff"
+            strokeWidth={2 / scale}
+            draggable
+            onPointerDown={(event) => { event.cancelBubble = true; }}
+            onDragMove={(event) => setDragStart(event.target.position())}
+            onDragEnd={(event) => {
+              const { x, y } = event.target.position();
+              event.target.position({ x: 0, y: 0 });
+              setDragStart(undefined);
+              onConnectorEnd?.(shape.id, "start", { x: shape.x + x, y: shape.y + y });
+            }}
+          />
+        )}
         {showHandles && resizePoint && (
           <Circle
             {...resizePoint}
             radius={(shape.type === "text" ? 10 : 6) / scale}
             hitStrokeWidth={12 / scale}
-            fill="#5b38db"
+            fill={isLine && shape.endTarget ? selectionColor : "#5b38db"}
             stroke="#fff"
             strokeWidth={2 / scale}
             draggable
             onPointerDown={(event) => { event.cancelBubble = true; }}
             onDragMove={(event) => setDragSize(event.target.position())}
             onDragEnd={(event) => {
-              onResize?.(shape.id, event.target.position());
+              const point = event.target.position();
               setDragSize(undefined);
+              if (savedShape.type === "line" || savedShape.type === "arrow") {
+                event.target.position({ x: savedShape.dx, y: savedShape.dy });
+                onConnectorEnd?.(savedShape.id, "end", { x: savedShape.x + point.x, y: savedShape.y + point.y });
+              } else {
+                onResize?.(shape.id, point);
+              }
             }}
           />
         )}

@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import type { Layer } from "konva/lib/Layer";
 import { useBoardTab } from "./hooks/useBoardTab";
 import { downloadBoardPng } from "./utils/boardPng";
+import { isConnector, moveConnectedShapes, setConnectorPoints, updateConnectorTargets, type ConnectorEndpoint } from "./utils/connectors";
 import { downloadBackup, type BoardStorage } from "./utils/boardLibrary";
 import Whiteboard from "./components/Canvas/Whiteboard";
 import Toolbar from "./components/Toolbar/Toolbar";
@@ -212,9 +213,10 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
       const last = previousPaste.current;
       const offset = last?.payload === payload ? last.offset + PASTE_OFFSET : PASTE_OFFSET;
       previousPaste.current = { payload, offset };
+      const copyIds = new Map(data.map(({ id }) => [id, crypto.randomUUID()]));
       const copies = data.map((shape) => ({
-        ...shape,
-        id: crypto.randomUUID(),
+        ...updateConnectorTargets(shape, (id) => copyIds.get(id)),
+        id: copyIds.get(shape.id)!,
         x: shape.x + offset,
         y: shape.y + offset,
       }));
@@ -269,13 +271,24 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
     updateShape(id, (shape) => shape.type === "text" ? { ...shape, text, marks, bold: bold ?? shape.bold } : shape);
   }
 
+  function changeConnectorEnd(id: string, end: ConnectorEndpoint, point: Point, target?: string) {
+    updateShape(id, (shape) => {
+      if (!isConnector(shape)) return shape;
+      const start = end === "start" ? point : shape;
+      const finish = end === "end" ? point : { x: shape.x + shape.dx, y: shape.y + shape.dy };
+      if (Math.hypot(finish.x - start.x, finish.y - start.y) < 5) return shape;
+      return { ...setConnectorPoints(shape, start, finish), [end === "start" ? "startTarget" : "endTarget"]: target };
+    });
+  }
+
   function changeArrowBend(id: string, bend: Point) {
     updateShape(id, (shape) => (shape.type === "arrow" || shape.type === "line") ? { ...shape, bend } : shape);
   }
 
   function eraseShapes(ids: string[], historyGroup?: symbol) {
     const removed = new Set(ids);
-    board.setShapes((shapes) => shapes.filter((shape) => !removed.has(shape.id)), historyGroup);
+    board.setShapes((shapes) => shapes.filter((shape) => !removed.has(shape.id)).map((shape) =>
+      updateConnectorTargets(shape, (id) => removed.has(id) ? undefined : id)), historyGroup);
     setSelectedIds((current) => current.filter((id) => !removed.has(id)));
   }
 
@@ -284,8 +297,10 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
     const token = crypto.randomUUID();
     board.setShapes((shapes) => {
       let index = 0;
-      return shapes.flatMap((shape) => removed.has(shape.id) ? [] :
+      const remaining = shapes.flatMap((shape) => removed.has(shape.id) ? [] :
         eraseStroke(shape, from, to, radius, () => `${token}-${index++}`));
+      const remainingIds = new Set(remaining.map(({ id }) => id));
+      return remaining.map((shape) => updateConnectorTargets(shape, (id) => remainingIds.has(id) ? id : undefined));
     }, historyGroup);
   }
 
@@ -294,9 +309,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
   }
 
   function moveShapes(ids: string[], delta: Point) {
-    const moving = new Set(ids);
-    board.setShapes((shapes) => shapes.map((shape) => moving.has(shape.id)
-      ? { ...shape, x: shape.x + delta.x, y: shape.y + delta.y } : shape));
+    board.setShapes((shapes) => moveConnectedShapes(shapes, ids, delta));
   }
 
   const status = board.dirty ? "Salvando…" : server ? "Salvo no servidor" : "Salvo neste navegador";
@@ -440,6 +453,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
             onImageResize={changeImageSize}
             onResize={changeShapeSize}
             onArrowBend={changeArrowBend}
+            onConnectorEnd={changeConnectorEnd}
           />
           <div className="selection-announcement" aria-live="polite">
             {!disabled && tool === "select" && selectedIds.length > 1 && (
@@ -468,8 +482,8 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
       <p className="instructions">
         {!disabled && (tool !== "select" || selectedIds.length === 1) && <>
           {selected?.type === "text" ? "Dê dois cliques para editar ou arraste a alça roxa para mudar a largura do texto." :
-            selected?.type === "line" ? "Arraste a ponta roxa para redimensionar a linha ou o ponto branco para ajustar a curva." :
-            selected?.type === "arrow" ? "Arraste a ponta roxa para redimensionar a seta ou o ponto branco para ajustar a curva." :
+            selected?.type === "line" ? "Arraste uma das pontas roxas para reposicionar ou conectar a linha. O ponto branco ajusta a curva." :
+            selected?.type === "arrow" ? "Arraste uma das pontas roxas para reposicionar ou conectar a seta. O ponto branco ajusta a curva." :
             selected?.type === "image" ? "Arraste a alça no canto da imagem para redimensionar." :
             selected && ["square", "rectangle", "circle"].includes(selected.type)
               ? "Arraste a alça roxa para redimensionar a forma." : instructions[tool]}

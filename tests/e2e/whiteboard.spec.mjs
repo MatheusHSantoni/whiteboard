@@ -152,6 +152,17 @@ test("organiza as ferramentas e mantém as ações abaixo do controle de fundo",
   expect((await tools.getByRole("button", { name: "Selecionar" }).boundingBox()).height).toBeGreaterThanOrEqual(40);
   expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth)).toBe(320);
 
+  await page.keyboard.press("Alt+t");
+  const strip = tools.locator(".drawing-tools");
+  await expect.poll(() => strip.evaluate((node) => {
+    const active = node.querySelector('[aria-pressed="true"]').getBoundingClientRect();
+    const bounds = node.getBoundingClientRect();
+    return active.left >= bounds.left && active.right <= bounds.right;
+  })).toBe(true);
+
+  await page.setViewportSize({ width: 320, height: 600 });
+  expect(await page.evaluate(() => globalThis.document.documentElement.scrollHeight)).toBe(600);
+
   const grid = page.getByRole("checkbox", { name: "Mostrar grade" });
   await expect(grid).toBeChecked();
   await grid.uncheck();
@@ -867,7 +878,15 @@ test("arrasta a ponta inicial, conecta ao retângulo e acompanha seu movimento",
   await drag(page, canvas, { x: 150, y: 75 }, { x: 270, y: 75 });
   await page.keyboard.press("Alt+v");
   await canvas.click({ position: { x: 220, y: 75 } });
-  await drag(page, canvas, { x: 150, y: 75 }, { x: 100, y: 75 });
+  const bounds = await canvas.boundingBox();
+  await page.mouse.move(bounds.x + 150, bounds.y + 75);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + 108, bounds.y + 75, { steps: 5 });
+  await expect.poll(() => canvas.evaluate((node) =>
+    Array.from(node.getContext("2d").getImageData(104, 60, 1, 1).data),
+  )).toEqual([91, 56, 219, 255]);
+  await page.mouse.move(bounds.x + 100, bounds.y + 75);
+  await page.mouse.up();
   const [rectangle] = await page.evaluate(savedShapes);
   await expect.poll(() => page.evaluate(savedShapes)).toEqual([
     rectangle,

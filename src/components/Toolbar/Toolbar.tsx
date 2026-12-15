@@ -42,6 +42,7 @@ export default function Toolbar({
   activeTool, onToolChange, disabled, style, mixedColors, styleType, onStyleChange, onStrokeWidthChange, onDelete, onUndo, onRedo, onImportImage, importing,
 }: ToolbarProps) {
   const shortcutMenu = useRef<HTMLDetailsElement>(null);
+  const drawingTools = useRef<HTMLDivElement>(null);
   const dockTrack = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLDivElement>(null);
   const dragStart = useRef<{ x: number; position: number } | null>(null);
@@ -58,6 +59,40 @@ export default function Toolbar({
     window.addEventListener("pointerdown", closeShortcuts, true);
     return () => window.removeEventListener("pointerdown", closeShortcuts, true);
   }, []);
+
+  useEffect(() => {
+    const strip = drawingTools.current;
+    if (!strip) return;
+
+    function revealActive() {
+      if (!strip) return;
+      const active = strip.querySelector('[aria-pressed="true"]');
+      if (!active) return;
+      const viewport = strip.getBoundingClientRect();
+      const button = active.getBoundingClientRect();
+      if (button.left < viewport.left + 3) strip.scrollLeft += button.left - viewport.left - 3;
+      else if (button.right > viewport.right - 3) strip.scrollLeft += button.right - viewport.right + 3;
+    }
+
+    function updateScrollCue() {
+      if (!strip) return;
+      strip.toggleAttribute("data-more-tools", strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 2);
+    }
+
+    function updateStrip() {
+      revealActive();
+      updateScrollCue();
+    }
+
+    updateStrip();
+    const observer = new ResizeObserver(updateStrip);
+    observer.observe(strip);
+    strip.addEventListener("scroll", updateScrollCue);
+    return () => {
+      observer.disconnect();
+      strip.removeEventListener("scroll", updateScrollCue);
+    };
+  }, [activeTool]);
 
   const hasFill = styleType === "square" || styleType === "rectangle" || styleType === "circle";
 
@@ -231,7 +266,7 @@ export default function Toolbar({
                 </div>
               </dl>
             </details>
-            <div className="drawing-tools">
+            <div ref={drawingTools} className="drawing-tools">
               {tools.filter(({ id }) => id !== "erase").map(({ id, label, icon, key }) => (
                 <button
                   key={id}

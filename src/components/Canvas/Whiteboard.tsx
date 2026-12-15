@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Layer as KonvaLayer } from "konva/lib/Layer";
 import type { KonvaEventObject } from "konva/lib/Node";
-import { Layer, Rect, Stage } from "react-konva/lib/ReactKonvaCore.js";
+import { Circle, Group, Layer, Rect, Stage } from "react-konva/lib/ReactKonvaCore.js";
 import { isConnector, moveConnectedShapes, type ConnectorEndpoint } from "../../utils/connectors";
 import BoardShape from "../Shapes/BoardShape";
 import InlineTextEditor from "./InlineTextEditor";
 import { createDrawing, DEFAULT_FONT_SIZE, DEFAULT_TEXT_WIDTH, FONTS, MAX_STROKE_POINTS, type FreehandTool, type TextMark, type DrawingTool, type ElementStyle, type Point, type Shape, type Tool } from "../../types/shapes";
+
+type ConnectorSnap = { point: Point; target?: string; bounds?: ReturnType<typeof selectionBounds> };
 
 type Gesture = {
   pointerId: number;
   start: Point;
   current: Point;
 } & (
-  | { type: DrawingTool; style?: ElementStyle }
+  | { type: DrawingTool; style?: ElementStyle; snaps?: [ConnectorSnap, ConnectorSnap] }
   | { type: FreehandTool; style?: ElementStyle; points: number[]; strokeWidth: number }
   | { type: "move"; ids: string[]; clickedId: string }
   | { type: "marquee" }
@@ -99,6 +101,7 @@ export default function Whiteboard({
   const eraseGesture = useRef<EraseGesture | null>(null);
   const eraserRadius = (tool === "erase" ? strokeWidth ?? 16 : 16) / 2;
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
+  const [endpointSnap, setEndpointSnap] = useState<ConnectorSnap>();
   const [gesture, setGesture] = useState<Gesture | null>(null);
   const [textPosition, setTextPosition] = useState<(Point & ElementStyle & { id?: string; text?: string; marks?: TextMark[]; width?: number }) | null>(null);
 
@@ -217,19 +220,21 @@ export default function Whiteboard({
     if (!gesture || event.evt.pointerId !== gesture.pointerId) return;
     const current = layer.current?.getRelativePointerPosition();
     if (!current) return;
+    const snaps = gesture.type === "line" || gesture.type === "arrow"
+      ? connectorSnaps(gesture.start, current) : undefined;
     setGesture((active) => {
       if (!active || active.pointerId !== event.evt.pointerId) return active;
-      if (!("points" in active)) return { ...active, current };
+      if (!("points" in active)) return { ...active, current, snaps };
       const points = addStrokePoint(active, current);
       return points === active.points ? active : { ...active, points, current };
     });
   }
 
-  function snapConnectorPoint(point: Point): { point: Point; target?: string } {
+  function snapConnectorPoint(point: Point): ConnectorSnap {
     const canvasLayer = layer.current;
     if (!canvasLayer) return { point };
     const targets = new Set(shapes.filter((shape) => !isConnector(shape)).map(({ id }) => id));
-    let snap: { point: Point; target?: string } = { point };
+    let snap: ConnectorSnap = { point };
     let bestDistance = 10 / scale;
     const nodes = canvasLayer.find(".board-shape");
     for (const node of nodes.reverse()) {
@@ -241,11 +246,18 @@ export default function Whiteboard({
       };
       const distance = Math.hypot(closest.x - point.x, closest.y - point.y);
       if (distance >= bestDistance) continue;
-      snap = { point: closest, target: node.id() };
+      snap = { point: closest, target: node.id(), bounds };
       bestDistance = distance;
       if (distance === 0) break;
     }
     return snap;
+  }
+
+  function connectorSnaps(from: Point, to: Point): [ConnectorSnap, ConnectorSnap] | undefined {
+    const start = snapConnectorPoint(from);
+    const end = snapConnectorPoint(to);
+    return Math.max(Math.abs(start.point.x - end.point.x), Math.abs(start.point.y - end.point.y)) >= 5
+      ? [start, end] : undefined;
   }
 
   function finishGesture(event: KonvaEventObject<PointerEvent>) {
@@ -293,19 +305,22 @@ export default function Whiteboard({
       onAdd({ ...shape, ...gesture.style });
       return;
     }
-    const start = snapConnectorPoint(gesture.start);
-    const end = snapConnectorPoint(current);
-    const snapped = createDrawing(shape.id, shape.type, start.point, end.point);
+    const [start, end] = connectorSnaps(gesture.start, current) ?? [];
+    const snapped = start && end && createDrawing(shape.id, shape.type, start.point, end.point);
     onAdd(snapped && isConnector(snapped)
       ? { ...snapped, ...gesture.style, startTarget: start.target, endTarget: end.target }
       : { ...shape, ...gesture.style });
   }
 
   const drawing = gesture?.type === "move" || gesture?.type === "marquee" ? null : gesture;
+  const drawingSnaps = drawing && "snaps" in drawing ? drawing.snaps : undefined;
+  const snapHighlights = disabled ? [] : endpointSnap ? [endpointSnap] : drawingSnaps ?? [];
+  const snapColor = surface.dark ? "#d4c6ff" : "#5b38db";
   const preview = drawing
     ? "points" in drawing
       ? makeStroke(drawing, "preview", drawing.points)
-      : createDrawing("preview", drawing.type, drawing.start, drawing.current)
+      : createDrawing("preview", drawing.type, drawingSnaps?.[0].point ?? drawing.start,
+        drawingSnaps?.[1].point ?? drawing.current)
     : null;
   const displayedShapes = gesture?.type === "move"
     ? moveConnectedShapes(shapes, gesture.ids, { x: gesture.current.x - gesture.start.x, y: gesture.current.y - gesture.start.y })
@@ -384,7 +399,6 @@ export default function Whiteboard({
             <BoardShape
               key={shape.id}
               shape={shape}
-              selected={selected.has(shape.id)}
               onChecklistChange={!disabled && (tool === "select" || tool === "text") ? onTextEdit : undefined}
               selectionMode={tool === "select"}
               dark={surface.dark}
@@ -393,13 +407,34 @@ export default function Whiteboard({
               onImageResize={onImageResize}
               onResize={onResize}
               onArrowBend={onArrowBend}
+              onConnectorPreview={(point, fixed) => {
+                const snap = point && snapConnectorPoint(point);
+                const valid = snap && (!fixed || Math.hypot(snap.point.x - fixed.x, snap.point.y - fixed.y) >= 5);
+                setEndpointSnap(valid ? snap : undefined);
+                return valid ? snap.point : undefined;
+              }}
               onConnectorEnd={(id, end, point) => {
+                setEndpointSnap(undefined);
                 const snap = snapConnectorPoint(point);
                 onConnectorEnd(id, end, snap.point, snap.target);
               }}
             />
           ))}
           {preview && <BoardShape shape={{ ...preview, ...drawing?.style }} preview />}
+          {snapHighlights.map(({ target, bounds, point }, index) => target && bounds && (
+            <Group key={index} name="connector-snap-highlight" listening={false}>
+              <Rect
+                x={bounds.x - 3 / scale}
+                y={bounds.y - 3 / scale}
+                width={bounds.width + 6 / scale}
+                height={bounds.height + 6 / scale}
+                cornerRadius={5 / scale}
+                stroke={snapColor}
+                strokeWidth={2 / scale}
+              />
+              <Circle {...point} radius={5 / scale} stroke={snapColor} strokeWidth={2 / scale} fill="#fff" />
+            </Group>
+          ))}
           {marquee && <Rect {...marquee} fill="#583ce025" stroke="#583ce0" strokeScaleEnabled={false} listening={false} />}
         </Layer>
       </Stage>

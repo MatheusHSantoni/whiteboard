@@ -101,7 +101,7 @@ p { margin: 0; }
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(420px, 1fr);
+  grid-template-rows: auto minmax(var(--board-min-height, 420px), 1fr);
   flex: 1;
   gap: 6px;
 }
@@ -432,7 +432,7 @@ button:focus-visible {
 .quadro {
   position: relative;
   flex: 1;
-  min-height: 420px;
+  min-height: var(--board-min-height, 420px);
   overflow: hidden;
   border: 1px solid #d7dbea;
   border-radius: 14px;
@@ -586,6 +586,17 @@ button:focus-visible {
   .tool-dock-primary { width: 100%; display: grid; grid-template-columns: auto auto minmax(0, 1fr); }
   .drawing-tools { flex-wrap: nowrap; overflow-x: auto; padding: 3px; }
   .drawing-tools > * { flex-shrink: 0; }
+  .drawing-tools { scrollbar-width: thin; scrollbar-color: #a99bdc #f4f0ff; }
+  .tool-dock-primary:has(.drawing-tools[data-more-tools])::after {
+    content: "";
+    position: absolute;
+    inset-inline-end: 6px;
+    top: 7px;
+    width: 14px;
+    height: 44px;
+    background: linear-gradient(to right, transparent, white);
+    pointer-events: none;
+  }
   .style-dock {
     width: 100%;
     margin: 0;
@@ -609,4 +620,21 @@ button:focus-visible {
   }
 
   .board-editor .instructions { min-height: 3em; }
+}
+
+@media (max-height: 700px) {
+  .board-editor {
+    --board-min-height: clamp(150px, calc(100dvh - 370px), 320px);
+    padding-block: 5px;
+  }
+
+  .board-editor .app-header { row-gap: 2px; }
+  .board-editor .board-view-controls { grid-auto-flow: column; align-items: center; gap: 4px 8px; }
+}
+
+@media (max-height: 700px) and (max-width: 560px) {
+  .board-editor .board-header-controls { justify-content: space-between; width: 100%; }
+  .board-editor .board-view-controls { grid-auto-flow: row; grid-template-columns: auto auto; }
+  .board-editor .board-surface { grid-column: 1 / -1; }
+  .board-editor .instructions { min-height: 1.5em; }
 }

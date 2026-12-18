@@ -312,7 +312,6 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
     board.setShapes((shapes) => moveConnectedShapes(shapes, ids, delta));
   }
 
-  const status = board.dirty ? "Salvando…" : server ? "Salvo no servidor" : "Salvo neste navegador";
   const saveError = server && board.saveError
     ? board.saveError
     : "Não foi possível salvar as últimas alterações.";
@@ -331,7 +330,11 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
           {navigation?.(board.dirty || importing || replaced)}
         </div>
         <div className="board-header-controls">
-          {!disabled && !board.saveFailed && <span className="save-status" role="status">{status}</span>}
+          {!disabled && !board.saveFailed && (
+            <span className="save-status" role="status">
+              {board.dirty ? "Salvando…" : <>Salvo<span className="save-status-location">{server ? " no servidor" : " neste navegador"}</span></>}
+            </span>
+          )}
           <div className="board-view-controls">
             <label className="board-surface">
               <span className="surface-label">Fundo</span>

@@ -143,9 +143,11 @@ test("organiza as ferramentas e mantém as ações abaixo do controle de fundo",
   expect(canvasBox.width).toBeGreaterThan(1200);
 
   await page.setViewportSize({ width: 390, height: 844 });
-  const panel = await styles.boundingBox();
+  await expect(page.locator(".board-title")).toHaveCSS("clip-path", "inset(50%)");
+  await expect(page.getByRole("combobox", { name: "Meus Boards" })).toBeVisible();
+  await expect(styles.getByLabel("Cor da ferramenta")).toBeHidden();
   const mobileTools = await tools.boundingBox();
-  expect(panel.y + panel.height).toBeLessThan(mobileTools.y + mobileTools.height);
+  expect(mobileTools.height).toBeLessThan(70);
   expect(mobileTools.y + mobileTools.height).toBeLessThan((await canvas.boundingBox()).y);
   expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth)).toBe(390);
   await page.setViewportSize({ width: 320, height: 740 });

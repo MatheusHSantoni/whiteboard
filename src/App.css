@@ -195,7 +195,7 @@ p { margin: 0; }
 }
 
 .board-grid-toggle input { accent-color: #583ce0; }
-.board-label-short, .tool-dock .mobile-tool-icon { display: none; }
+.board-label-short, .tool-dock :is(.mobile-tool-icon, .mobile-shortcuts-icon) { display: none; }
 .board-surface .surface-label { min-width: auto; }
 .board-actions { position: relative; z-index: 5; }
 
@@ -585,20 +585,13 @@ button:focus-visible {
 @media (max-width: 560px) {
   .board-editor { padding-inline: 8px; }
   .board-editor .app-header {
+    position: relative;
+    z-index: 5;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
     gap: 4px 8px;
   }
-  .board-editor h1 { font-size: 1.25rem; }
-  .board-editor .board-header-controls { display: contents; }
-  .board-editor .save-status { grid-area: 1 / 2; }
-  .board-editor .app-header > .board-library {
-    grid-area: 2 / 1 / auto / -1;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .board-editor .app-header > .board-library:has(> details[open]) { grid-template-columns: minmax(0, 1fr); }
-  .board-editor .board-library .board-picker-label {
+  .board-editor .app-header :is(.board-title, .board-picker-label, .save-status-location) {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -606,6 +599,23 @@ button:focus-visible {
     clip-path: inset(50%);
     white-space: nowrap;
   }
+  .board-editor .app-header > :is(.board-header-controls, .board-library) { display: contents; }
+  .board-editor .save-status { grid-area: 1 / 2; white-space: nowrap; }
+  .board-editor .app-header > .board-library > label { grid-area: 1 / 1; min-width: 0; }
+  .board-editor .app-header > .board-library > details { grid-area: 1 / 3; }
+  .board-editor .app-header > .board-library > details > form {
+    position: absolute;
+    z-index: 6;
+    inset: 48px 0 auto;
+    display: grid;
+    border: 1px solid #d7dbea;
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: 0 8px 26px #222d4922;
+  }
+  .board-editor .app-header > .board-library > details > form label { display: grid; min-width: 0; }
+  .board-editor .app-header > .board-library > details > form input { width: 100%; }
+  .board-editor .app-header > .board-library > details > form button { justify-self: start; }
   .board-editor .app-header .board-library select { width: 100%; max-width: 100%; }
   .board-editor .board-library summary {
     border: 1px solid #d7dbea;
@@ -613,7 +623,7 @@ button:focus-visible {
     background: #fff;
   }
   .board-editor .board-view-controls {
-    grid-area: 3 / 1 / auto / -1;
+    grid-area: 2 / 1 / auto / -1;
     grid-auto-flow: row;
     grid-template-columns: minmax(0, 1fr) auto auto;
     justify-items: stretch;
@@ -667,13 +677,13 @@ button:focus-visible {
     display: grid;
     width: 100%;
     grid-template-columns: auto minmax(0, 1fr);
-    gap: 4px;
+    gap: 0 4px;
     padding: 5px;
   }
   .tool-dock-primary { display: contents; }
   .tool-dock .dock-grip { display: none; }
   .drawing-tools {
-    grid-area: 1 / 1 / auto / -1;
+    grid-area: 1 / 2;
     flex-wrap: nowrap;
     overflow-x: auto;
     padding: 3px;
@@ -692,13 +702,16 @@ button:focus-visible {
     pointer-events: none;
   }
   .style-dock {
-    grid-area: 2 / 2;
+    grid-area: 2 / 1 / auto / -1;
     margin: 0;
     padding: 0;
     border: 0;
   }
   .style-dock > :is(input:disabled, .compact-style:has(select:disabled), button:disabled, .fill-menu:has(summary[aria-disabled="true"])) {
     display: none;
+  }
+  .style-dock:has(> :is(input:enabled, button:enabled, .compact-style:has(select:enabled), .fill-menu:has(summary[aria-disabled="false"]))) {
+    margin-block-start: 4px;
   }
   .style-dock .tool-font {
     display: block;
@@ -720,10 +733,19 @@ button:focus-visible {
   .drawing-tools .compact-style { justify-content: center; }
 
   .tool-dock-primary > .shortcuts {
-    grid-area: 2 / 1;
+    grid-area: 1 / 1;
     padding-inline-start: 3px;
   }
   .tool-dock .shortcuts > summary { align-content: center; }
+  .tool-dock .tool-dock-primary > .shortcuts > summary {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    list-style: none;
+    font-size: 0;
+  }
+  .tool-dock .tool-dock-primary > .shortcuts > summary::-webkit-details-marker { display: none; }
+  .tool-dock .mobile-shortcuts-icon { display: block; width: 22px; height: 22px; }
   .tool-dock .shortcuts { position: static; }
   .tool-dock .shortcuts > .shortcut-list {
     inset-inline: 0;

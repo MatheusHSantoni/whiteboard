@@ -190,7 +190,14 @@ export default function Toolbar({
               }}
             ><span aria-hidden="true">⠿</span></button>
             <details className="shortcuts" ref={shortcutMenu}>
-              <summary>Atalhos</summary>
+              <summary title="Atalhos">
+                Atalhos
+                <svg className="mobile-shortcuts-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="2.5" y="5.5" width="19" height="13" rx="2" />
+                  <path d="M6.5 9.5h.5m4.75 0h.5m4.75 0h.5m-11 4H7m10 0h.5m-7 1h3" />
+                </svg>
+              </summary>
               <dl className="shortcut-list">
                 {tools.map(({ id, label, icon, key }) => (
                   <div key={id}>

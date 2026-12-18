@@ -80,7 +80,7 @@ export default function BoardLibrary({ server }: { server: boolean }) {
       <>
         {boards.length > 0 && (
           <label>
-            Meus Boards
+            <span className="board-picker-label">Meus Boards</span>
             <select value={activeId} disabled={locked || creating || deleting} onChange={(event) => {
               setDeleteError("");
               setActiveId(event.target.value);

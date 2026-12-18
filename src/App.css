@@ -195,6 +195,7 @@ p { margin: 0; }
 }
 
 .board-grid-toggle input { accent-color: #583ce0; }
+.board-label-short, .tool-dock .mobile-tool-icon { display: none; }
 .board-surface .surface-label { min-width: auto; }
 .board-actions { position: relative; z-index: 5; }
 
@@ -582,11 +583,104 @@ button:focus-visible {
 .board-dialog-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 
 @media (max-width: 560px) {
-  .tool-dock { width: 100%; gap: 6px; padding: 6px; }
-  .tool-dock-primary { width: 100%; display: grid; grid-template-columns: auto auto minmax(0, 1fr); }
-  .drawing-tools { flex-wrap: nowrap; overflow-x: auto; padding: 3px; }
+  .board-editor { padding-inline: 8px; }
+  .board-editor .app-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 8px;
+  }
+  .board-editor h1 { font-size: 1.25rem; }
+  .board-editor .board-header-controls { display: contents; }
+  .board-editor .save-status { grid-area: 1 / 2; }
+  .board-editor .app-header > .board-library {
+    grid-area: 2 / 1 / auto / -1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .board-editor .app-header > .board-library:has(> details[open]) { grid-template-columns: minmax(0, 1fr); }
+  .board-editor .board-library .board-picker-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .board-editor .app-header .board-library select { width: 100%; max-width: 100%; }
+  .board-editor .board-library summary {
+    border: 1px solid #d7dbea;
+    border-radius: 8px;
+    background: #fff;
+  }
+  .board-editor .board-view-controls {
+    grid-area: 3 / 1 / auto / -1;
+    grid-auto-flow: row;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    justify-items: stretch;
+    align-items: center;
+    gap: 4px 8px;
+  }
+  .board-editor .board-surface {
+    display: grid;
+    grid-template-columns: auto minmax(44px, 1fr) auto;
+    gap: 4px;
+  }
+  .board-editor .board-surface input {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    border: 0;
+    background: transparent;
+    touch-action: pan-y;
+  }
+  .board-editor .board-surface input::-webkit-slider-runnable-track {
+    height: 8px;
+    border: 1px solid #aeb7cc;
+    border-radius: 999px;
+    background: linear-gradient(to right, #fff, #fffdf3, #121212);
+  }
+  .board-editor .board-surface input::-webkit-slider-thumb { margin-top: -4px; }
+  .board-editor .board-surface input::-moz-range-track {
+    height: 6px;
+    border: 1px solid #aeb7cc;
+    border-radius: 999px;
+    background: linear-gradient(to right, #fff, #fffdf3, #121212);
+  }
+  .board-label-full, .board-actions-label { display: none; }
+  .board-label-short { display: inline; }
+  .board-grid-toggle { min-height: 44px; min-width: 44px; gap: 4px; }
+  .board-grid-toggle input { width: 16px; height: 16px; margin: 0; }
+  .board-editor .app-header :is(button, summary, select, .board-surface input, .board-library input),
+  .board-editor .board-dialog button,
+  .board-editor .zoom-controls button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .board-editor .app-header :is(button, summary, select, .board-grid-toggle, .board-surface, .board-library label, .save-status),
+  .board-editor .board-dialog button {
+    font-size: 0.875rem;
+  }
+  .board-editor .app-header summary { align-content: center; padding-inline: 8px; }
+  .board-editor .zoom-controls { right: 8px; bottom: 8px; }
+
+  .tool-dock {
+    display: grid;
+    width: 100%;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 4px;
+    padding: 5px;
+  }
+  .tool-dock-primary { display: contents; }
+  .tool-dock .dock-grip { display: none; }
+  .drawing-tools {
+    grid-area: 1 / 1 / auto / -1;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 3px;
+    scrollbar-width: thin;
+    scrollbar-color: #a99bdc #f4f0ff;
+  }
   .drawing-tools > * { flex-shrink: 0; }
-  .drawing-tools { scrollbar-width: thin; scrollbar-color: #a99bdc #f4f0ff; }
   .tool-dock-primary:has(.drawing-tools[data-more-tools])::after {
     content: "";
     position: absolute;
@@ -598,18 +692,37 @@ button:focus-visible {
     pointer-events: none;
   }
   .style-dock {
-    width: 100%;
+    grid-area: 2 / 2;
     margin: 0;
-    padding: 6px 0 0;
-    border-inline-start: 0;
-    border-top: 1px solid #d7dbea;
+    padding: 0;
+    border: 0;
+  }
+  .style-dock > :is(input:disabled, .compact-style:has(select:disabled), button:disabled, .fill-menu:has(summary[aria-disabled="true"])) {
+    display: none;
+  }
+  .style-dock .tool-font {
+    display: block;
+    max-width: 3.75rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    align-content: center;
   }
 
-  .tool-dock :is(.icon-tool-button, .compact-style, .shortcuts > summary, .style-dock > button, .color-swatch) {
-    min-height: 40px;
-    min-width: 40px;
+  .tool-dock :is(.icon-tool-button, .compact-style, .shortcuts summary, .shortcut-list button, .style-dock button, .style-dock input[type="color"]) {
+    min-height: 44px;
+    min-width: 44px;
+    font-size: 0.875rem;
   }
+  .tool-dock .desktop-tool-icon { display: none; }
+  .tool-dock .mobile-tool-icon { display: block; }
+  .tool-dock .drawing-tools :is(img, svg) { width: 24px; height: 24px; }
+  .drawing-tools .compact-style { justify-content: center; }
 
+  .tool-dock-primary > .shortcuts {
+    grid-area: 2 / 1;
+    padding-inline-start: 3px;
+  }
   .tool-dock .shortcuts > summary { align-content: center; }
   .tool-dock .shortcuts { position: static; }
   .tool-dock .shortcuts > .shortcut-list {
@@ -633,8 +746,6 @@ button:focus-visible {
 }
 
 @media (max-height: 700px) and (max-width: 560px) {
-  .board-editor .board-header-controls { justify-content: space-between; width: 100%; }
-  .board-editor .board-view-controls { grid-auto-flow: row; grid-template-columns: auto auto; }
-  .board-editor .board-surface { grid-column: 1 / -1; }
+  .board-editor .board-view-controls { grid-auto-flow: row; }
   .board-editor .instructions { min-height: 1.5em; }
 }

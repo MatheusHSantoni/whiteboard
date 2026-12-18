@@ -348,8 +348,9 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
               <span aria-hidden="true">{surfacePercent}%</span>
             </label>
             <label className="board-grid-toggle">
-              <input type="checkbox" checked={showGrid} onChange={(event) => setShowGrid(event.currentTarget.checked)} />
-              Mostrar grade
+              <input type="checkbox" aria-label="Mostrar grade" checked={showGrid} onChange={(event) => setShowGrid(event.currentTarget.checked)} />
+              <span className="board-label-full">Mostrar grade</span>
+              <span className="board-label-short" aria-hidden="true">Grade</span>
             </label>
             <details className="board-actions" onKeyDown={(event) => {
               if (event.key !== "Escape") return;
@@ -358,7 +359,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
             }} onBlur={(event) => {
               if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
             }}>
-              <summary>Ações do quadro</summary>
+              <summary aria-label="Ações do quadro">Ações<span className="board-actions-label"> do quadro</span></summary>
               <div className="board-action-list">
                 <button type="button" disabled={!canExport && !board.saveConflict} onClick={(event) => {
                   closeBoardActions(event.currentTarget);
@@ -433,7 +434,24 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
           onRedo={board.canRedo ? board.redo : undefined}
           onDelete={tool === "select" && selectedIds.length ? () => eraseShapes(selectedIds) : undefined}
         />
-        <div className="board-area" ref={boardArea} inert={replaced}>
+        <div
+          className="board-area"
+          ref={boardArea}
+          tabIndex={0}
+          inert={replaced}
+          onPointerDownCapture={(event) => {
+            if (event.button === 0 && event.target instanceof Element && event.target.matches(".quadro, .board-stage canvas")) {
+              event.currentTarget.focus({ preventScroll: true });
+            }
+          }}
+          onKeyDown={(event) => {
+            if (event.target !== event.currentTarget || !event.ctrlKey || event.altKey || event.metaKey) return;
+            const zoomIn = event.key === "+" || event.key === "=";
+            if (!zoomIn && event.key !== "-") return;
+            event.preventDefault();
+            setZoom((value) => stepZoom(value, zoomIn ? 1 : -1));
+          }}
+        >
           <Whiteboard
             layer={drawingLayer}
             tool={tool}

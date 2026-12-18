@@ -149,7 +149,9 @@ test("organiza as ferramentas e mantém as ações abaixo do controle de fundo",
   expect(mobileTools.y + mobileTools.height).toBeLessThan((await canvas.boundingBox()).y);
   expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth)).toBe(390);
   await page.setViewportSize({ width: 320, height: 740 });
-  expect((await tools.getByRole("button", { name: "Selecionar" }).boundingBox()).height).toBeGreaterThanOrEqual(40);
+  const selectionTool = await tools.getByRole("button", { name: "Selecionar" }).boundingBox();
+  expect(selectionTool.height).toBeGreaterThanOrEqual(44);
+  expect(selectionTool.width).toBeGreaterThanOrEqual(44);
   expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth)).toBe(320);
 
   await page.keyboard.press("Alt+t");
@@ -233,7 +235,15 @@ test("salva automaticamente desenhos e edições e recupera após recarregar", a
   await zoom.getByRole("button", { name: "75%" }).click();
   await expect(zoom.getByRole("button", { name: "100%" })).toBeVisible();
   const boardArea = page.getByRole("region", { name: "Área de desenho" });
-  await boardArea.hover();
+  await boardArea.click();
+  await page.keyboard.press("Control+Equal");
+  await expect(zoom.getByRole("button", { name: "125%" })).toBeVisible();
+  await page.keyboard.press("Control+Minus");
+  await expect(zoom.getByRole("button", { name: "100%" })).toBeVisible();
+  await page.keyboard.press("Control+Shift+Equal");
+  await expect(zoom.getByRole("button", { name: "125%" })).toBeVisible();
+  await page.keyboard.press("Control+Minus");
+  await expect(zoom.getByRole("button", { name: "100%" })).toBeVisible();
   await page.keyboard.down("Control");
   await page.mouse.wheel(0, -100);
   await expect(zoom.getByRole("button", { name: "125%" })).toBeVisible();

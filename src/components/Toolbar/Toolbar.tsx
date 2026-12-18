@@ -18,6 +18,15 @@ const tools = [
   { id: "text", label: "Texto", icon: "T", key: "T" },
 ] as const;
 
+const mobileIconPaths: Partial<Record<Tool, string>> = {
+  select: "m5 3 14 9-7 1.5L9 20 5 3Z",
+  rectangle: "M3 6h18v12H3z",
+  circle: "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z",
+  arrow: "M4 19 20 5m-8 0h8v8",
+  line: "M4 20 20 4",
+  text: "M5 6V4h14v2M12 4v16m-4 0h8",
+};
+
 function clampDockPosition(position: number) {
   return Math.max(0, Math.min(100, position));
 }
@@ -281,7 +290,15 @@ export default function Toolbar({
                 >
                   {id === "pencil" || id === "marker" ? (
                     <img src={id === "pencil" ? pencilIcon : markerIcon} alt="" width={20} height={20} />
-                  ) : <span className="tool-icon" aria-hidden="true">{icon}</span>}
+                  ) : (
+                    <>
+                      <span className="tool-icon desktop-tool-icon" aria-hidden="true">{icon}</span>
+                      <svg className="mobile-tool-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d={mobileIconPaths[id]} />
+                      </svg>
+                    </>
+                  )}
                 </button>
               ))}
               <button
@@ -369,7 +386,7 @@ export default function Toolbar({
                 >Sem preenchimento</button>
               </div>
             </details>
-            <label className="tool-color compact-style">
+            <label className="tool-color compact-style tool-font">
               {FONTS[style?.font ?? "system"].label}
               <select
                 aria-label="Fonte"

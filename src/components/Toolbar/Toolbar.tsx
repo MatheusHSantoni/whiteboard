@@ -3,11 +3,12 @@ import pencilIcon from "../../assets/pencil.svg";
 import markerIcon from "../../assets/marker.svg";
 import {
   DEFAULT_DRAWING_COLOR, DEFAULT_FILL, DEFAULT_FONT_SIZE, FONTS, FONT_SIZES,
-  IMAGE_TYPES, type ElementStyle, type FreehandTool, type Shape, type Tool,
+  IMAGE_TYPES, MAX_STROKE_WIDTH, type ElementStyle, type FreehandTool, type Shape, type Tool,
 } from "../../types/shapes";
 
 const tools = [
   { id: "select", label: "Selecionar", key: "V" },
+  { id: "hand", label: "Mão", key: "H" },
   { id: "rectangle", label: "Retângulo", key: "S" },
   { id: "circle", label: "Círculo", key: "C" },
   { id: "arrow", label: "Seta", key: "A" },
@@ -20,6 +21,7 @@ const tools = [
 
 const toolIconPaths = {
   select: "m5 3 14 9-7 1.5L9 20 5 3Z",
+  hand: "M7 13V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-12.5 4L2 12a1.7 1.7 0 0 1 2.7-2L7 13Z",
   rectangle: "M3 6h18v12H3z",
   circle: "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z",
   arrow: "M4 19 20 5m-8 0h8v8",
@@ -27,6 +29,17 @@ const toolIconPaths = {
   text: "M5 6V4h14v2M12 4v16m-4 0h8",
   erase: "m3.5 13.5 9.7-9.7a2 2 0 0 1 2.8 0l4.2 4.2a2 2 0 0 1 0 2.8L11 20H8l-4.5-3.7a2 2 0 0 1 0-2.8ZM8 9l8 8m-5 3h10",
 };
+
+function ImageIcon() {
+  return (
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"
+      fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="m3 17 5-5 4 4 3-3 6 6" />
+      <circle cx="16" cy="9" r="1.5" />
+    </svg>
+  );
+}
 
 function ToolIcon({ tool }: { tool: Tool }) {
   if (tool === "pencil" || tool === "marker") {
@@ -47,6 +60,7 @@ function clampDockPosition(position: number) {
 
 type ToolbarProps = {
   activeTool: Tool;
+  strokeWidth?: number;
   onToolChange: (tool: Tool) => void;
   disabled: boolean;
   style?: ElementStyle;
@@ -55,67 +69,22 @@ type ToolbarProps = {
   onImportImage: (file: File) => void;
   importing: boolean;
   onStyleChange: (patch: ElementStyle) => void;
-  onStrokeWidthChange: (tool: FreehandTool | "erase", direction: number) => void;
+  onStrokeWidthChange: (tool: FreehandTool | "erase", width: number) => void;
   onDelete?: () => void;
   onUndo?: () => void;
   onRedo?: () => void;
 };
 
 export default function Toolbar({
-  activeTool, onToolChange, disabled, style, mixedColors, styleType, onStyleChange, onStrokeWidthChange, onDelete, onUndo, onRedo, onImportImage, importing,
+  activeTool, strokeWidth, onToolChange, disabled, style, mixedColors, styleType, onStyleChange, onStrokeWidthChange, onDelete, onUndo, onRedo, onImportImage, importing,
 }: ToolbarProps) {
-  const shortcutMenu = useRef<HTMLDetailsElement>(null);
-  const drawingTools = useRef<HTMLDivElement>(null);
   const dockTrack = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLDivElement>(null);
   const dragStart = useRef<{ x: number; position: number } | null>(null);
-  const [dockPosition, setDockPosition] = useState(0);
-
-  useEffect(() => {
-    function closeShortcuts(event: PointerEvent) {
-      const menu = shortcutMenu.current;
-      if (menu?.open && event.target instanceof Node && !menu.contains(event.target)) {
-        menu.open = false;
-      }
-    }
-
-    window.addEventListener("pointerdown", closeShortcuts, true);
-    return () => window.removeEventListener("pointerdown", closeShortcuts, true);
-  }, []);
-
-  useEffect(() => {
-    const strip = drawingTools.current;
-    if (!strip) return;
-
-    function revealActive() {
-      if (!strip) return;
-      const active = strip.querySelector('[aria-pressed="true"]');
-      if (!active) return;
-      const viewport = strip.getBoundingClientRect();
-      const button = active.getBoundingClientRect();
-      if (button.left < viewport.left + 3) strip.scrollLeft += button.left - viewport.left - 3;
-      else if (button.right > viewport.right - 3) strip.scrollLeft += button.right - viewport.right + 3;
-    }
-
-    function updateScrollCue() {
-      if (!strip) return;
-      strip.toggleAttribute("data-more-tools", strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 2);
-    }
-
-    function updateStrip() {
-      revealActive();
-      updateScrollCue();
-    }
-
-    updateStrip();
-    const observer = new ResizeObserver(updateStrip);
-    observer.observe(strip);
-    strip.addEventListener("scroll", updateScrollCue);
-    return () => {
-      observer.disconnect();
-      strip.removeEventListener("scroll", updateScrollCue);
-    };
-  }, [activeTool]);
+  const [dockPosition, setDockPosition] = useState(50);
+  const imageInput = useRef<HTMLInputElement>(null);
+  const extraTools = tools.filter(({ id }) => !["select", "hand", "pencil", "text"].includes(id));
+  const activeExtra = extraTools.find(({ id }) => id === activeTool);
 
   const hasFill = styleType === "square" || styleType === "rectangle" || styleType === "circle";
 
@@ -141,10 +110,11 @@ export default function Toolbar({
       }
       if (event.ctrlKey || event.metaKey || target?.closest("input, select")) return;
 
-      if ((activeTool === "pencil" || activeTool === "marker" || activeTool === "erase") && !event.altKey &&
+      if (strokeWidth !== undefined && (activeTool === "pencil" || activeTool === "marker" || activeTool === "erase") && !event.altKey &&
           (event.key === "+" || event.key === "-")) {
         event.preventDefault();
-        onStrokeWidthChange(activeTool, event.key === "+" ? 1 : -1);
+        const step = activeTool === "pencil" ? 1 : 2;
+        onStrokeWidthChange(activeTool, strokeWidth + (event.key === "+" ? step : -step));
         return;
       }
       if (event.shiftKey || event.repeat) return;
@@ -164,7 +134,7 @@ export default function Toolbar({
 
     window.addEventListener("keydown", handleShortcut);
     return () => window.removeEventListener("keydown", handleShortcut);
-  }, [activeTool, disabled, onToolChange, onDelete, onUndo, onRedo, onStrokeWidthChange, onStyleChange, style?.bold, styleType]);
+  }, [activeTool, disabled, onToolChange, onDelete, onUndo, onRedo, onStrokeWidthChange, onStyleChange, strokeWidth, style?.bold, styleType]);
 
   return (
     <nav className="toolbar" aria-label="Ferramentas do quadro">
@@ -209,7 +179,7 @@ export default function Toolbar({
                 <circle cx="9" cy="18" r="1.2" /><circle cx="15" cy="18" r="1.2" />
               </svg>
             </button>
-            <details className="shortcuts" ref={shortcutMenu}>
+            <details className="shortcuts">
               <summary title="Atalhos">
                 Atalhos
                 <svg className="mobile-shortcuts-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none"
@@ -219,6 +189,7 @@ export default function Toolbar({
                 </svg>
               </summary>
               <dl className="shortcut-list">
+                <div className="shortcut-category"><dt>Ferramentas</dt><dd /></div>
                 {tools.map(({ id, label, key }) => (
                   <div key={id}>
                     <dt>
@@ -243,8 +214,9 @@ export default function Toolbar({
                     <dd><kbd>Alt + {key}</kbd></dd>
                   </div>
                 ))}
-                <div className="shortcut-divider">
-                  <dt>Mover o Board</dt>
+                <div className="shortcut-category shortcut-divider"><dt>Navegação e edição</dt><dd /></div>
+                <div>
+                  <dt>Mover o quadro</dt>
                   <dd><kbd>Ctrl + arrastar</kbd></dd>
                 </div>
                 <div>
@@ -275,6 +247,7 @@ export default function Toolbar({
                   <dt>Apagar seleção</dt>
                   <dd><kbd>Delete</kbd></dd>
                 </div>
+                <div className="shortcut-category shortcut-divider"><dt>Edição de texto</dt><dd /></div>
                 <div>
                   <dt>Confirmar texto</dt>
                   <dd><kbd>Enter</kbd></dd>
@@ -302,13 +275,13 @@ export default function Toolbar({
                 </div>
               </dl>
             </details>
-            <div ref={drawingTools} className="drawing-tools">
+            <div className="drawing-tools">
               {tools.filter(({ id }) => id !== "erase").map(({ id, label, key }) => (
                 <button
                   key={id}
                   type="button"
                   disabled={disabled}
-                  className="icon-tool-button"
+                  className={extraTools.some((tool) => tool.id === id) ? "icon-tool-button tool-secondary" : "icon-tool-button"}
                   aria-label={label}
                   title={`${label} (Alt + ${key})`}
                   aria-pressed={activeTool === id}
@@ -320,7 +293,7 @@ export default function Toolbar({
               ))}
               <button
                 type="button"
-                className="icon-tool-button"
+                className="icon-tool-button tool-secondary"
                 aria-label="Borracha"
                 aria-keyshortcuts="Alt+B"
                 title="Borracha (Alt + B)"
@@ -330,14 +303,10 @@ export default function Toolbar({
               >
                 <ToolIcon tool="erase" />
               </button>
-              <label className="tool-color compact-style" title={importing ? "Abrindo imagem…" : "Inserir imagem"}>
-                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"
-                  fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="3" y="4" width="18" height="16" rx="2" />
-                  <path d="m3 17 5-5 4 4 3-3 6 6" />
-                  <circle cx="16" cy="9" r="1.5" />
-                </svg>
+              <label className="tool-color compact-style tool-secondary" title={importing ? "Abrindo imagem…" : "Inserir imagem"}>
+                <ImageIcon />
                 <input
+                  ref={imageInput}
                   type="file"
                   accept={IMAGE_TYPES.join(",")}
                   disabled={disabled || importing}
@@ -350,96 +319,138 @@ export default function Toolbar({
                 />
               </label>
             </div>
-          </div>
-          <div className="style-dock" role="group" aria-label="Estilo do elemento">
-            <input
-              className="color-swatch"
-              type="color"
-              aria-label="Cor da ferramenta"
-              title={hasFill ? "Cor do contorno" : "Cor da ferramenta"}
-              value={style?.color ?? DEFAULT_DRAWING_COLOR}
-              disabled={disabled || !style}
-              onChange={(event) => onStyleChange({ color: event.target.value })}
-            />
-            {mixedColors && (
-              <button
-                type="button"
-                disabled={disabled}
-                onClick={() => onStyleChange({ color: style?.color ?? DEFAULT_DRAWING_COLOR })}
-              >Aplicar cor à seleção</button>
-            )}
-            <details className="shortcuts fill-menu" key={hasFill && !disabled ? "fill" : "fill-disabled"}>
-              <summary
-                aria-disabled={disabled || !hasFill}
-                tabIndex={disabled || !hasFill ? -1 : undefined}
-                onClick={(event) => {
-                  if (disabled || !hasFill) event.preventDefault();
-                }}
-              >Preenchimento</summary>
-              <div className="shortcut-list">
-                <label className="tool-color">
-                  Cor do preenchimento
-                  <input
-                    type="color"
-                    value={style?.fillColor ?? DEFAULT_FILL}
-                    disabled={disabled || !hasFill}
-                    onChange={(event) => onStyleChange({ fillColor: event.target.value, noFill: false })}
-                  />
-                </label>
-                <button
-                  type="button"
-                  disabled={disabled || !hasFill || !style?.noFill}
-                  onClick={() => onStyleChange({ fillColor: style?.fillColor ?? DEFAULT_FILL, noFill: false })}
-                >Aplicar cor</button>
-                <button
-                  type="button"
-                  disabled={disabled || !hasFill}
-                  aria-pressed={style?.noFill === true}
-                  onClick={() => onStyleChange({ noFill: true })}
-                >Sem preenchimento</button>
+            <details className="more-tools">
+              <summary aria-label={activeExtra ? `Mais ferramentas, ativa: ${activeExtra.label}` : "Mais ferramentas"} title={activeExtra?.label ?? "Mais ferramentas"}>
+                {activeExtra ? <ToolIcon tool={activeExtra.id} /> : (
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                    <rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" />
+                    <rect x="4" y="14" width="6" height="6" rx="1" /><path d="M17 14v6m-3-3h6" />
+                  </svg>
+                )}
+              </summary>
+              <div className="more-tools-list" onClick={(event) => {
+                if (!(event.target instanceof Element) || !event.target.closest("button")) return;
+                const details = event.currentTarget.closest("details");
+                if (details) {
+                  details.open = false;
+                  details.querySelector("summary")?.focus();
+                }
+              }}>
+                {extraTools.map(({ id, label }) => (
+                  <button type="button" key={id} disabled={disabled} aria-pressed={activeTool === id}
+                    onClick={() => onToolChange(id === "erase" && activeTool === id ? "select" : id)}>
+                    <ToolIcon tool={id} />{label}
+                  </button>
+                ))}
+                <button type="button" disabled={disabled || importing} onClick={() => imageInput.current?.click()}>
+                  <ImageIcon />Inserir imagem
+                </button>
               </div>
             </details>
-            <label className="tool-color compact-style tool-font">
-              {FONTS[style?.font ?? "system"].label}
-              <select
-                aria-label="Fonte"
-                value={style?.font ?? "system"}
-                disabled={disabled || styleType !== "text"}
-                onChange={(event) => {
-                  const font = event.target.value as keyof typeof FONTS;
-                  if (Object.hasOwn(FONTS, font)) onStyleChange({ font });
-                }}
-              >
-                {Object.entries(FONTS).map(([id, { label }]) => (
-                  <option key={id} value={id}>{label}</option>
-                ))}
-              </select>
+          </div>
+        </div>
+      </div>
+      <div className="style-dock" role="group" aria-label="Estilo do elemento">
+        <input
+          className="color-swatch"
+          type="color"
+          aria-label="Cor da ferramenta"
+          title={hasFill ? "Cor do contorno" : "Cor da ferramenta"}
+          value={style?.color ?? DEFAULT_DRAWING_COLOR}
+          disabled={disabled || !style}
+          onChange={(event) => onStyleChange({ color: event.target.value })}
+        />
+        {mixedColors && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => onStyleChange({ color: style?.color ?? DEFAULT_DRAWING_COLOR })}
+          >Aplicar cor à seleção</button>
+        )}
+        <details className="shortcuts fill-menu" key={hasFill && !disabled ? "fill" : "fill-disabled"}>
+          <summary
+            aria-disabled={disabled || !hasFill}
+            tabIndex={disabled || !hasFill ? -1 : undefined}
+            onClick={(event) => {
+              if (disabled || !hasFill) event.preventDefault();
+            }}
+          >Preenchimento
+            <svg className="menu-symbol" aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+              <path d="m4 6 4 4 4-4" />
+            </svg>
+          </summary>
+          <div className="shortcut-list">
+            <label className="tool-color">
+              Cor do preenchimento
+              <input
+                type="color"
+                value={style?.fillColor ?? DEFAULT_FILL}
+                disabled={disabled || !hasFill}
+                onChange={(event) => onStyleChange({ fillColor: event.target.value, noFill: false })}
+              />
             </label>
             <button
               type="button"
-              aria-label="Negrito"
-              aria-pressed={style?.bold === true}
-              aria-keyshortcuts="Control+B Meta+B"
-              title="Negrito"
-              disabled={disabled || styleType !== "text"}
-              onClick={() => onStyleChange({ bold: !style?.bold })}
-            ><strong aria-hidden="true">B</strong></button>
-            <label className="tool-color compact-style">
-              {style?.fontSize ?? DEFAULT_FONT_SIZE} px
-              <select
-                aria-label="Tamanho"
-                value={style?.fontSize ?? DEFAULT_FONT_SIZE}
-                disabled={disabled || styleType !== "text"}
-                onChange={(event) => onStyleChange({ fontSize: Number(event.target.value) })}
-              >
-                {style?.fontSize !== undefined && !FONT_SIZES.includes(style.fontSize) && (
-                  <option value={style.fontSize}>{style.fontSize} px</option>
-                )}
-                {FONT_SIZES.map((size) => <option key={size} value={size}>{size} px</option>)}
-              </select>
-            </label>
+              disabled={disabled || !hasFill || !style?.noFill}
+              onClick={() => onStyleChange({ fillColor: style?.fillColor ?? DEFAULT_FILL, noFill: false })}
+            >Aplicar cor</button>
+            <button
+              type="button"
+              disabled={disabled || !hasFill}
+              aria-pressed={style?.noFill === true}
+              onClick={() => onStyleChange({ noFill: true })}
+            >Sem preenchimento</button>
           </div>
-        </div>
+        </details>
+        <label className="tool-color compact-style tool-font">
+          {FONTS[style?.font ?? "system"].label}
+          <select
+            aria-label="Fonte"
+            value={style?.font ?? "system"}
+            disabled={disabled || styleType !== "text"}
+            onChange={(event) => {
+              const font = event.target.value as keyof typeof FONTS;
+              if (Object.hasOwn(FONTS, font)) onStyleChange({ font });
+            }}
+          >
+            {Object.entries(FONTS).map(([id, { label }]) => (
+              <option key={id} value={id}>{label}</option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          aria-label="Negrito"
+          aria-pressed={style?.bold === true}
+          aria-keyshortcuts="Control+B Meta+B"
+          title="Negrito (Ctrl + B)"
+          disabled={disabled || styleType !== "text"}
+          onClick={() => onStyleChange({ bold: !style?.bold })}
+        ><strong aria-hidden="true">B</strong></button>
+        <label className="tool-color compact-style">
+          {style?.fontSize ?? DEFAULT_FONT_SIZE} px
+          <select
+            aria-label="Tamanho"
+            value={style?.fontSize ?? DEFAULT_FONT_SIZE}
+            disabled={disabled || styleType !== "text"}
+            onChange={(event) => onStyleChange({ fontSize: Number(event.target.value) })}
+          >
+            {style?.fontSize !== undefined && !FONT_SIZES.includes(style.fontSize) && (
+              <option value={style.fontSize}>{style.fontSize} px</option>
+            )}
+            {FONT_SIZES.map((size) => <option key={size} value={size}>{size} px</option>)}
+          </select>
+        </label>
+        {strokeWidth !== undefined && (activeTool === "marker" || activeTool === "pencil" || activeTool === "erase") && (
+          <label className="stroke-width">
+            <span aria-hidden="true" style={{ height: Math.min(14, strokeWidth), background: style?.color ?? DEFAULT_DRAWING_COLOR }} />
+            {strokeWidth} px
+            <input type="range" aria-label={activeTool === "erase" ? "Diâmetro da borracha" : "Espessura"}
+              disabled={disabled} min={activeTool === "erase" ? 2 : 1} max={MAX_STROKE_WIDTH}
+              value={strokeWidth} aria-valuetext={strokeWidth + " px"}
+              onChange={(event) => onStrokeWidthChange(activeTool, event.currentTarget.valueAsNumber)} />
+          </label>
+        )}
       </div>
     </nav>
   );

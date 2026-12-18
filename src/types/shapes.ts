@@ -1,7 +1,7 @@
 export type Point = { x: number; y: number };
 export type DrawingTool = "rectangle" | "circle" | "arrow" | "line";
 export type FreehandTool = "pencil" | "marker";
-export type Tool = "select" | "erase" | "text" | DrawingTool | FreehandTool;
+export type Tool = "select" | "hand" | "erase" | "text" | DrawingTool | FreehandTool;
 
 export const MAX_STROKE_POINTS = 8192;
 export const MAX_STROKE_WIDTH = 64;

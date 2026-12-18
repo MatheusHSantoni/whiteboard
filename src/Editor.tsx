@@ -49,6 +49,7 @@ function stepZoom(zoom: number, direction: number) {
 
 const instructions: Record<Tool, string> = {
   select: "",
+  hand: "Arraste para mover o quadro.",
   pencil: "Arraste para desenhar livremente.",
   marker: "Arraste para destacar uma área da lousa.",
   erase: "Arraste para apagar partes dos traços. Use Delete para apagar um traço selecionado.",
@@ -71,7 +72,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
   navigation?: (locked: boolean) => ReactNode;
 }) {
   const [tool, setTool] = useState<Tool>("select");
-  const [styles, setStyles] = useState<Record<Exclude<Tool, "select" | "erase">, ElementStyle>>({
+  const [styles, setStyles] = useState<Record<Exclude<Tool, "select" | "erase" | "hand">, ElementStyle>>({
     rectangle: { noFill: true }, circle: { noFill: true }, arrow: {}, line: {}, text: { font: "caveat" },
     pencil: {}, marker: { color: "#fff176" },
   });
@@ -81,6 +82,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
   const surface = getBoardSurface(surfacePercent);
   const [showGrid, setShowGrid] = useState(true);
   const [zoom, setZoom] = useState(100);
+  const editor = useRef<HTMLElement>(null);
   const boardArea = useRef<HTMLDivElement>(null);
   const drawingLayer = useRef<Layer>(null);
   const exportDialog = useRef<HTMLDialogElement>(null);
@@ -134,20 +136,19 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
     shape.type !== "image" && selectedIdSet.has(shape.id) &&
     (shape.color ?? DEFAULT_DRAWING_COLOR) !== (groupStyle.color ?? DEFAULT_DRAWING_COLOR),
   );
-  const drawingStyle = tool === "select" || tool === "erase" ? undefined : styles[tool];
+  const drawingStyle = tool === "select" || tool === "erase" || tool === "hand" ? undefined : styles[tool];
 
   const strokeWidth = tool === "pencil" || tool === "marker" || tool === "erase" ? strokeWidths[tool] : undefined;
 
-  function changeStrokeWidth(tool: FreehandTool | "erase", direction: number) {
-    const step = tool === "pencil" ? 1 : 2;
+  function changeStrokeWidth(tool: FreehandTool | "erase", width: number) {
     setStrokeWidths((current) => ({
       ...current,
-      [tool]: Math.max(tool === "erase" ? 2 : 1, Math.min(MAX_STROKE_WIDTH, current[tool] + direction * step)),
+      [tool]: Math.max(tool === "erase" ? 2 : 1, Math.min(MAX_STROKE_WIDTH, width)),
     }));
   }
 
   function changeStyle(patch: ElementStyle) {
-    if (tool !== "select" && tool !== "erase") {
+    if (tool !== "select" && tool !== "erase" && tool !== "hand") {
       setStyles((previous) => ({ ...previous, [tool]: { ...previous[tool], ...patch } }));
     } else if (selected) {
       updateShape(selected.id, (shape) => ({ ...shape, ...patch }));
@@ -174,7 +175,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
     try {
       await download;
     } catch {
-      setExportError("Não foi possível exportar o Board em PNG.");
+      setExportError("Não foi possível exportar o quadro em PNG.");
     }
   }
   const previousPaste = useRef<{ payload: string; offset: number } | null>(null);
@@ -312,6 +313,24 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
     board.setShapes((shapes) => [...shapes, shape]);
   }
 
+  useEffect(() => {
+    function dismissMenus(event: PointerEvent | KeyboardEvent) {
+      const escape = event instanceof KeyboardEvent;
+      if (escape && event.key !== "Escape") return;
+      editor.current?.querySelectorAll<HTMLDetailsElement>("details[open]").forEach((menu) => {
+        if (!escape && event.target instanceof Node && menu.contains(event.target)) return;
+        menu.open = false;
+        if (escape) menu.querySelector("summary")?.focus();
+      });
+    }
+    window.addEventListener("pointerdown", dismissMenus, true);
+    window.addEventListener("keydown", dismissMenus);
+    return () => {
+      window.removeEventListener("pointerdown", dismissMenus, true);
+      window.removeEventListener("keydown", dismissMenus);
+    };
+  }, []);
+
   function moveShapes(ids: string[], delta: Point) {
     board.setShapes((shapes) => moveConnectedShapes(shapes, ids, delta));
   }
@@ -327,7 +346,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
   }
 
   return (
-    <main className="app board-editor">
+    <main ref={editor} className="app board-editor">
       <header className="app-header">
         <h1 className="board-title" title={boardName}>{boardName}</h1>
         <div className="board-library">
@@ -381,26 +400,26 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
               <button type="button" className="delete-board" disabled={board.dirty || importing || replaced || deleteDisabled} onClick={(event) => {
                 closeBoardActions(event.currentTarget);
                 onDeleteBoard();
-              }}>{deleting ? "Excluindo…" : "Excluir Board"}</button>
+              }}>{deleting ? "Excluindo…" : "Excluir quadro"}</button>
             </div>
           </details>
         </div>
       </header>
 
       <dialog ref={tabNotice} className="board-dialog" aria-labelledby="board-tab-title" aria-describedby="board-tab-message">
-        <h2 id="board-tab-title">Board aberto em duas abas</h2>
+        <h2 id="board-tab-title">Quadro aberto em duas abas</h2>
         <p id="board-tab-message">{replaced
-          ? "Este Board foi aberto em outra aba. A edição foi desativada nesta aba."
-          : "A edição deste Board passou para esta aba."}</p>
+          ? "Este quadro foi aberto em outra aba. A edição foi desativada nesta aba."
+          : "A edição deste quadro passou para esta aba."}</p>
         <form method="dialog"><button>OK</button></form>
       </dialog>
       <dialog ref={exportDialog} className="board-dialog" aria-labelledby="board-export-title">
-        <h2 id="board-export-title">Exportar Board</h2>
+        <h2 id="board-export-title">Exportar quadro</h2>
         <div className="board-dialog-actions">
           <button type="button" onClick={() => {
             exportDialog.current?.close();
             downloadBackup(board.shapes);
-          }}>Board (JSON)</button>
+          }}>Quadro (JSON)</button>
           <button type="button" disabled={!canExport} onClick={() => {
             exportDialog.current?.close();
             void exportPng();
@@ -409,9 +428,16 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
         </div>
       </dialog>
       {deleteError && <p role="alert" className="message">{deleteError}</p>}
-      {exportError && <p className="message" role="alert">{exportError}</p>}
-
-      {imageError && <p className="message" role="alert">{imageError}</p>}
+      {(exportError || imageError) && (
+        <div className="message file-warning">
+          <p role="alert">{[exportError, imageError].filter(Boolean).join(" ")}</p>
+          <button type="button" onClick={() => {
+            setExportError("");
+            setImageError("");
+            boardArea.current?.focus({ preventScroll: true });
+          }}>Fechar</button>
+        </div>
+      )}
       {board.loading && <p role="status">Carregando quadro…</p>}
       {board.loadFailed && (
         <div className="message">
@@ -433,6 +459,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
       <div className="board-workspace">
         <Toolbar
           activeTool={tool}
+          strokeWidth={strokeWidth}
           onToolChange={setTool}
           disabled={disabled}
           style={selected?.type === "image" ? undefined : selected ?? groupStyle ?? drawingStyle}
@@ -498,7 +525,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
               disabled={zoom <= MIN_ZOOM}
               onClick={() => setZoom((value) => stepZoom(value, -1))}
             >−</button>
-            <button type="button" title="Restaurar zoom para 100%" onClick={() => setZoom(100)}>
+            <button type="button" className="zoom-reset" title="Restaurar zoom para 100%" onClick={() => setZoom(100)}>
               {zoom}%
             </button>
             <button
@@ -507,6 +534,18 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
               disabled={zoom >= MAX_ZOOM}
               onClick={() => setZoom((value) => stepZoom(value, 1))}
             >+</button>
+            {(["Desfazer", "Refazer"] as const).map((label, index) => (
+              <button key={label} type="button" className="history-button"
+                aria-label={label} title={index ? "Refazer (Ctrl + Y)" : "Desfazer (Ctrl + Z)"}
+                disabled={disabled || !(index ? board.canRedo : board.canUndo)}
+                onClick={index ? board.redo : board.undo}>
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path transform={index ? "translate(24 0) scale(-1 1)" : undefined}
+                    d="M9 4 4 9l5 5M4 9h10a6 6 0 0 1 6 6v4" />
+                </svg>
+              </button>
+            ))}
           </div>
         </div>
       </div>

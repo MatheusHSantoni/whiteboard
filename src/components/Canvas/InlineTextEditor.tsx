@@ -45,6 +45,45 @@ export default function InlineTextEditor({ initialText, initialBold, initialMark
   const [bold, setBold] = useState(initialBold);
   const [selection, setSelection] = useState({ start: 0, end: 0 });
   const editor = useRef<HTMLTextAreaElement>(null);
+  const formatBar = useRef<HTMLDivElement>(null);
+  const hasSelection = selection.start < selection.end;
+  useLayoutEffect(() => {
+    const bar = formatBar.current;
+    const field = editor.current;
+    if (!bar || !field) return;
+    // A camada superior mantém os botões fora da transformação de zoom do quadro.
+    bar.showPopover();
+    const viewport = window.visualViewport;
+    function position() {
+      if (!bar || !field) return;
+      const gap = 8;
+      const left = (viewport?.offsetLeft ?? 0) + gap;
+      const top = (viewport?.offsetTop ?? 0) + gap;
+      const width = (viewport?.width ?? window.innerWidth) - 2 * gap;
+      const height = (viewport?.height ?? window.innerHeight) - 2 * gap;
+      bar.style.maxWidth = width + "px";
+      bar.style.maxHeight = height + "px";
+      const rect = field.getBoundingClientRect();
+      const lastY = top + height - bar.offsetHeight;
+      const below = rect.bottom + gap;
+      const above = rect.top - bar.offsetHeight - gap;
+      const y = below <= lastY - 68 || above < top ? below : above;
+      bar.style.left = Math.max(left, Math.min(rect.left, left + width - bar.offsetWidth)) + "px";
+      bar.style.top = Math.max(top, Math.min(y, lastY)) + "px";
+    }
+    position();
+    const observer = new ResizeObserver(position);
+    observer.observe(field);
+    observer.observe(bar);
+    viewport?.addEventListener("resize", position);
+    viewport?.addEventListener("scroll", position);
+    return () => {
+      observer.disconnect();
+      viewport?.removeEventListener("resize", position);
+      viewport?.removeEventListener("scroll", position);
+      if (bar.isConnected) bar.hidePopover();
+    };
+  }, [hasSelection, style.left, style.top, style.transform]);
   const pendingSelection = useRef<{ start: number; end: number } | null>(null);
   useLayoutEffect(() => {
     const range = pendingSelection.current;
@@ -174,8 +213,10 @@ export default function InlineTextEditor({ initialText, initialBold, initialMark
           }
         }}
       />
-      {selection.start < selection.end && (
-        <div className="text-format" role="group" aria-label="Formatar trecho">
+      {hasSelection && (
+        <div ref={formatBar} popover="manual" className="text-format" role="group" aria-label="Formatar trecho"
+          style={{ position: "fixed", inset: "auto", margin: 0, width: "max-content", overflow: "auto",
+            cursor: "auto", color: "#293452", boxShadow: "0 4px 16px #29345220" }}>
           <label>
             Cor do trecho
             <input

@@ -28,10 +28,10 @@ test("transfere a edição para a aba mais nova e mantém os formatos de exporta
 
   const newest = await context.newPage();
   await newest.goto("/");
-  const oldNotice = page.getByRole("dialog", { name: "Board aberto em duas abas" });
-  const newNotice = newest.getByRole("dialog", { name: "Board aberto em duas abas" });
+  const oldNotice = page.getByRole("dialog", { name: "Quadro aberto em duas abas" });
+  const newNotice = newest.getByRole("dialog", { name: "Quadro aberto em duas abas" });
   await expect(oldNotice).toContainText("A edição foi desativada");
-  await expect(newNotice).toContainText("A edição deste Board passou para esta aba.");
+  await expect(newNotice).toContainText("A edição deste quadro passou para esta aba.");
   await oldNotice.getByRole("button", { name: "OK" }).click();
   await newNotice.getByRole("button", { name: "OK" }).click();
   await expect(page.getByRole("button", { name: "Borracha" })).toBeDisabled();
@@ -49,7 +49,7 @@ test("transfere a edição para a aba mais nova e mantém os formatos de exporta
 
   const backupDownload = page.waitForEvent("download");
   await openExport(page);
-  await page.getByRole("button", { name: "Board (JSON)" }).click();
+  await page.getByRole("button", { name: "Quadro (JSON)" }).click();
   const backup = JSON.parse(await readFile(await (await backupDownload).path(), "utf8"));
   expect(backup.shapes).toHaveLength(1);
 });
@@ -80,14 +80,14 @@ test("mantém o desenho ao pressionar atalhos com o diálogo de exportação abe
   await canvas.click({ position: { x: 60, y: 70 } });
 
   await openExport(page);
-  const dialog = page.getByRole("dialog", { name: "Exportar Board" });
+  const dialog = page.getByRole("dialog", { name: "Exportar quadro" });
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Delete");
   await page.keyboard.press("Control+z");
   await page.keyboard.press("Alt+t");
 
   const download = page.waitForEvent("download");
-  await dialog.getByRole("button", { name: "Board (JSON)" }).click();
+  await dialog.getByRole("button", { name: "Quadro (JSON)" }).click();
   const backup = JSON.parse(await readFile(await (await download).path(), "utf8"));
   expect(backup.shapes).toHaveLength(1);
   await page.keyboard.press("Delete");
@@ -126,7 +126,7 @@ test("descarta o desenho quando o ponteiro é cancelado sobre uma forma", async 
 test("mantém a lousa ampla e abre as opções do quadro pelo menu", async ({ page }) => {
   await page.goto("/");
   const tools = page.locator(".tool-dock");
-  const styles = tools.getByRole("group", { name: "Estilo do elemento" });
+  const styles = page.getByRole("group", { name: "Estilo do elemento" });
   const canvas = page.getByRole("region", { name: "Área de desenho" });
   const actions = boardActions(page);
   const background = page.getByRole("slider", { name: "Fundo da lousa" });
@@ -139,18 +139,18 @@ test("mantém a lousa ampla e abre as opções do quadro pelo menu", async ({ pa
   const styleBox = await styles.boundingBox();
   const drawingBox = await tools.locator(".drawing-tools").boundingBox();
   expect(drawingBox.x + drawingBox.width).toBeLessThan(styleBox.x);
-  expect(styleBox.y).toBeLessThan(drawingBox.y + drawingBox.height);
-  expect(toolsBox.y + toolsBox.height).toBeLessThan(canvasBox.y);
-  expect(canvasBox.width).toBeGreaterThan(1200);
+  expect(styleBox.x + styleBox.width).toBeLessThanOrEqual(canvasBox.width);
+  expect(toolsBox.x + toolsBox.width / 2).toBeCloseTo(canvasBox.width / 2, 0);
+  expect(canvasBox).toEqual({ x: 0, y: 0, ...page.viewportSize() });
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.keyboard.press("Alt+v");
   await expect(page.locator(".board-title")).toHaveCSS("clip-path", "inset(50%)");
-  await expect(page.getByRole("combobox", { name: "Meus Boards" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Meus quadros" })).toBeVisible();
   await expect(styles.getByLabel("Cor da ferramenta")).toBeHidden();
   const mobileTools = await tools.boundingBox();
   expect(mobileTools.height).toBeLessThan(70);
-  expect(mobileTools.y + mobileTools.height).toBeLessThan((await canvas.boundingBox()).y);
+  expect(await canvas.boundingBox()).toEqual({ x: 0, y: 0, ...page.viewportSize() });
   expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth)).toBe(390);
   await page.setViewportSize({ width: 320, height: 740 });
   const selectionTool = await tools.getByRole("button", { name: "Selecionar" }).boundingBox();
@@ -185,8 +185,8 @@ test("desliza a barra apenas na faixa superior, sem ultrapassar a página", asyn
   const track = await page.locator(".tool-dock-track").boundingBox();
   await page.keyboard.press("Alt+s");
   const initial = await dock.boundingBox();
-  const styles = dock.getByRole("group", { name: "Estilo do elemento" });
-  const initialStyleOffset = (await styles.boundingBox()).x - initial.x;
+  const styles = page.getByRole("group", { name: "Estilo do elemento" });
+  const initialStyle = await styles.boundingBox();
   const canvas = page.getByRole("region", { name: "Área de desenho" });
   const dropY = (await canvas.boundingBox()).y + 120;
 
@@ -199,16 +199,16 @@ test("desliza a barra apenas na faixa superior, sem ultrapassar a página", asyn
     await page.mouse.up();
 
     const position = await dock.boundingBox();
-    expect((await styles.boundingBox()).x - position.x).toBeCloseTo(initialStyleOffset, 0);
+    expect(await styles.boundingBox()).toEqual(initialStyle);
     expect(position.y).toBe(initial.y);
     expect(position.x).toBeGreaterThanOrEqual(track.x - 1);
     expect(position.x + position.width).toBeLessThanOrEqual(track.x + track.width + 1);
     if (fraction === 1) expect(position.x + position.width).toBeCloseTo(track.x + track.width, 0);
     if (fraction === 0) expect(position.x).toBeCloseTo(track.x, 0);
-    if (fraction === 0.5) expect(position.x).toBeGreaterThan(initial.x + 100);
+    if (fraction === 0.5) expect(position.x).toBeGreaterThan(initial.x);
   }
   await grip.press("ArrowRight");
-  expect((await dock.boundingBox()).x).toBeGreaterThan(initial.x);
+  expect((await dock.boundingBox()).x).toBeGreaterThan(track.x);
   expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth)).toBe(1280);
 });
 
@@ -224,13 +224,13 @@ test("salva automaticamente desenhos e edições e recupera após recarregar", a
   const shortcutList = page.locator("dl.shortcut-list");
   await expect(shortcutList).toBeVisible();
   await expect(shortcutList.locator("kbd")).toHaveText([
-    "Alt + V", "Alt + S", "Alt + C", "Alt + A", "Alt + L", "Alt + P", "Alt + M", "Alt + B", "Alt + T", "Ctrl + arrastar", "Shift + clique", "+ / −", "Ctrl + Z", "Ctrl + Y", "Ctrl + C", "Ctrl + V", "Delete", "Enter", "Ctrl + Shift + 7", "Ctrl + Shift + 8", "Ctrl + Shift + 9", "Shift + Enter", "Ctrl + B", "Esc",
+    "Alt + V", "Alt + H", "Alt + S", "Alt + C", "Alt + A", "Alt + L", "Alt + P", "Alt + M", "Alt + B", "Alt + T", "Ctrl + arrastar", "Shift + clique", "+ / −", "Ctrl + Z", "Ctrl + Y", "Ctrl + C", "Ctrl + V", "Delete", "Enter", "Ctrl + Shift + 7", "Ctrl + Shift + 8", "Ctrl + Shift + 9", "Shift + Enter", "Ctrl + B", "Esc",
   ]);
   await page.keyboard.press("Enter");
   await expect(shortcutList).toBeHidden();
   await shortcuts.click();
   await expect(shortcutList).toBeVisible();
-  await canvas.click({ position: { x: 20, y: 30 } });
+  await canvas.click({ position: { x: 20, y: 120 } });
   await expect(shortcutList).toBeHidden();
 
   await page.getByRole("button", { name: "Diminuir zoom" }).click();
@@ -389,7 +389,7 @@ test("salva automaticamente desenhos e edições e recupera após recarregar", a
 
 test("desenha, salva e seleciona um círculo após recarregar", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("option", { name: "Board principal" })).toBeAttached();
+  await expect(page.getByRole("option", { name: "Quadro principal" })).toBeAttached();
   await boardActions(page).click();
   await expect(page.getByRole("button", { name: "Exportar", exact: true })).toBeEnabled();
   await boardActions(page).press("Escape");
@@ -530,7 +530,7 @@ test("seleciona formas sem preenchimento pelo interior e setas perto do traço",
     expect.objectContaining({ type: "arrow", x: 220, y: 95 }),
   ]);
 
-  await drag(page, canvas, { x: 20, y: 30 }, { x: 325, y: 140 });
+  await drag(page, canvas, { x: 20, y: 55 }, { x: 325, y: 140 });
   const color = page.getByLabel("Cor da ferramenta");
   await expect(color).toBeEnabled();
   await color.fill("#dc2638");
@@ -613,7 +613,7 @@ test("desenha à mão livre com lápis e marca-texto e ajusta a espessura pelo t
   await expect(canvas).toHaveCSS("cursor", /data:image\/svg\+xml.*9 9, default/);
   await expect(page.getByRole("button", { name: "Borracha" })).toHaveAttribute("aria-pressed", "true");
   const bounds = await canvas.boundingBox();
-  await page.mouse.move(bounds.x + 80, bounds.y + 40);
+  await page.mouse.move(bounds.x + 80, bounds.y + 55);
   await page.mouse.down();
   await page.mouse.move(bounds.x + 80, bounds.y + 160);
   await expect.poll(() => page.evaluate(savedShapes)).toHaveLength(4);
@@ -702,7 +702,7 @@ test("preserva o backup local e recarrega a revisão do servidor após um confli
   await drag(page, canvas, { x: 100, y: 50 }, { x: 150, y: 90 });
   const download = page.waitForEvent("download");
   await openExport(page);
-  await page.getByRole("button", { name: "Board (JSON)" }).click();
+  await page.getByRole("button", { name: "Quadro (JSON)" }).click();
   const { readFile } = await import("node:fs/promises");
   const backup = JSON.parse(await readFile(await (await download).path(), "utf8"));
   expect(backup.shapes).toHaveLength(2);
@@ -842,7 +842,7 @@ test("cola um retângulo, texto e traço de lápis como elementos editáveis", a
   await drag(page, canvas, { x: 60, y: 105 }, { x: 125, y: 105 });
 
   await page.keyboard.press("Alt+v");
-  await drag(page, canvas, { x: 20, y: 25 }, { x: 205, y: 135 });
+  await drag(page, canvas, { x: 205, y: 135 }, { x: 20, y: 25 });
   await expect(page.getByText(/3 elementos selecionados/)).toBeVisible();
   await page.keyboard.press("Control+c");
   await page.keyboard.press("Control+v");

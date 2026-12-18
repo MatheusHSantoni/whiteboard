@@ -185,7 +185,7 @@ export default function Whiteboard({
   }
 
   function startGesture(event: KonvaEventObject<PointerEvent>) {
-    if (disabled || gesture || eraseGesture.current || textPosition || event.evt.button !== 0) return;
+    if (disabled || tool === "hand" || gesture || eraseGesture.current || textPosition || event.evt.button !== 0) return;
     const start = layer.current?.getRelativePointerPosition();
     if (!start) return;
 
@@ -362,14 +362,16 @@ export default function Whiteboard({
       data-surface={surface.dark ? "dark" : undefined}
       data-grid={showGrid ? undefined : "hidden"}
       style={{
-        cursor: tool === "erase" && !panning ? getEraserCursor(eraserRadius) : undefined,
+        cursor: panning ? "grabbing" : tool === "hand" ? "grab" : tool === "erase" ? getEraserCursor(eraserRadius) : undefined,
         backgroundColor: surface.color,
         backgroundSize: `${20 * scale}px ${20 * scale}px`,
         backgroundPosition: `${offset.x}px ${offset.y}px`,
       }}
       onPointerDownCapture={(event) => {
-        if (disabled || gesture || eraseGesture.current || panGesture.current || !event.ctrlKey || event.button !== 0) return;
-        // Intercepta Ctrl + arrasto antes que o canvas inicie um desenho ou mova um elemento.
+        if (disabled || gesture || eraseGesture.current || panGesture.current || event.button !== 0) return;
+        if (tool !== "hand" && !event.ctrlKey) return;
+        if (event.target instanceof Element && event.target.closest(".inline-text-editor")) return;
+        // Intercepta o arrasto antes que o canvas inicie um desenho ou mova um elemento.
         event.preventDefault();
         event.stopPropagation();
         panGesture.current = {

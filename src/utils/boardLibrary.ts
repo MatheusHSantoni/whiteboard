@@ -69,7 +69,7 @@ export async function readBackup(file: File): Promise<Shape[]> {
   const backup = JSON.parse(await file.text());
   const shapes: unknown = backup?.shapes;
   if (backup?.version !== BACKUP_VERSION || !isShapeList(shapes)) {
-    throw new Error("O arquivo não contém um Board do Whiteboard.");
+    throw new Error("O arquivo não contém um quadro do Whiteboard.");
   }
   return shapes;
 }

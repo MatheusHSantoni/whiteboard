@@ -9,6 +9,7 @@ export default function BoardLibrary({ server }: { server: boolean }) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [created, setCreated] = useState<BoardSummary>();
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
@@ -19,7 +20,9 @@ export default function BoardLibrary({ server }: { server: boolean }) {
     let active = true;
     library.list().then((items) => {
       if (!active) return;
-      setBoards(items);
+      setBoards(items.map((item) => !server && item.id === "default" && item.name === "Board principal"
+        ? { ...item, name: "Quadro principal" }
+        : item));
       setActiveId(items[0]?.id ?? "");
     }).catch(() => {
       if (active) setLoadError(true);
@@ -27,15 +30,16 @@ export default function BoardLibrary({ server }: { server: boolean }) {
       if (active) setLoading(false);
     });
     return () => { active = false; };
-  }, [attempt, library]);
+  }, [attempt, library, server]);
 
   async function addBoard(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setCreated(undefined);
     const form = event.currentTarget;
     const fields = new FormData(form);
     const name = String(fields.get("name") ?? "").trim();
     if (!name) {
-      setError("Digite um nome para o Board.");
+      setError("Digite um nome para o quadro.");
       return;
     }
     const file = fields.get("backup");
@@ -46,10 +50,11 @@ export default function BoardLibrary({ server }: { server: boolean }) {
       const board = await library.create(name, shapes);
       setBoards((previous) => [board, ...previous]);
       setActiveId((previous) => previous || board.id);
+      setCreated(board);
       form.reset();
     } catch (failure) {
-      setError(failure instanceof SyntaxError ? "O arquivo não contém um Board do Whiteboard." :
-        failure instanceof Error ? failure.message : "Não foi possível criar o Board.");
+      setError(failure instanceof SyntaxError ? "O arquivo não contém um quadro do Whiteboard." :
+        failure instanceof Error ? failure.message : "Não foi possível criar o quadro.");
     } finally {
       setCreating(false);
     }
@@ -57,17 +62,18 @@ export default function BoardLibrary({ server }: { server: boolean }) {
 
   async function deleteBoard() {
     const board = boards.find(({ id }) => id === activeId);
-    if (!board || !window.confirm(`Excluir o Board “${board.name}”? Essa ação é permanente.`)) return;
+    if (!board || !window.confirm(`Excluir o quadro “${board.name}”? Essa ação é permanente.`)) return;
 
     setDeleting(true);
     setDeleteError("");
     try {
       await library.remove(board.id);
       const remaining = boards.filter(({ id }) => id !== board.id);
+      setCreated(undefined);
       setBoards(remaining);
       setActiveId(remaining[0]?.id ?? "");
     } catch {
-      setDeleteError("Não foi possível excluir o Board. Tente novamente.");
+      setDeleteError("Não foi possível excluir o quadro. Tente novamente.");
     } finally {
       setDeleting(false);
     }
@@ -80,9 +86,10 @@ export default function BoardLibrary({ server }: { server: boolean }) {
       <>
         {boards.length > 0 && (
           <label>
-            <span className="board-picker-label">Meus Boards</span>
+            <span className="board-picker-label">Meus quadros</span>
             <select value={activeId} disabled={locked || creating || deleting} onChange={(event) => {
               setDeleteError("");
+              setCreated(undefined);
               setActiveId(event.target.value);
             }}>
               {boards.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
@@ -90,11 +97,28 @@ export default function BoardLibrary({ server }: { server: boolean }) {
           </label>
         )}
         <details open={boards.length === 0 ? true : undefined}>
-          <summary aria-label="Novo Board">Novo<span className="board-new-suffix"> Board</span></summary>
+          <summary aria-label="Novo quadro">
+            <svg className="menu-symbol" aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+              <path d="M8 2v12M2 8h12" />
+            </svg>
+            Novo<span className="board-new-suffix"> quadro</span>
+          </summary>
           <form className="board-library" onSubmit={(event) => void addBoard(event)}>
             <label>Nome <input name="name" required maxLength={100} disabled={creating || deleting} /></label>
             <label>Importar arquivo (opcional) <input name="backup" type="file" accept=".json" disabled={creating || deleting} /></label>
-            <button disabled={creating || deleting}>{creating ? "Criando…" : "Criar Board"}</button>
+            <button disabled={creating || deleting}>{creating ? "Criando…" : "Criar quadro"}</button>
+            {created && (
+              <div className="board-created">
+                <span role="status">Quadro “{created.name}” criado.</span>
+                {activeId !== created.id && (
+                  <button type="button" disabled={locked || creating || deleting} onClick={() => {
+                    setDeleteError("");
+                    setActiveId(created.id);
+                    setCreated(undefined);
+                  }}>Abrir</button>
+                )}
+              </div>
+            )}
             {error && <p role="alert" className="message">{error}</p>}
           </form>
         </details>
@@ -120,9 +144,9 @@ export default function BoardLibrary({ server }: { server: boolean }) {
   return (
     <main className="app">
       <h1>Whiteboard</h1>
-      {loading ? <p role="status">Carregando Boards…</p> : loadError ? (
+      {loading ? <p role="status">Carregando quadros…</p> : loadError ? (
         <div className="message">
-          <p role="alert">Não foi possível carregar seus Boards.</p>
+          <p role="alert">Não foi possível carregar seus quadros.</p>
           <button onClick={() => {
             setLoading(true);
             setLoadError(false);

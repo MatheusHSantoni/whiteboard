@@ -39,6 +39,7 @@ const authorization = hash("Basic " + Buffer.from(WHITEBOARD_USER + ":" + WHITEB
 const mime = {
   ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml",
   ".png": "image/png", ".ico": "image/x-icon", ".webp": "image/webp",
+  ".ttf": "font/ttf",
 };
 
 function json(response, status, body) {

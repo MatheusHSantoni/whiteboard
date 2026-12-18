@@ -9,6 +9,7 @@ export const MAX_STROKE_WIDTH = 64;
 export const FONTS = {
   system: { label: "Sistema", stack: "system-ui, sans-serif" },
   handwriting: { label: "Manuscrita", stack: "Segoe Print, Bradley Hand, Comic Sans MS, cursive" },
+  caveat: { label: "Caveat", stack: "Caveat, cursive" },
   verdana: { label: "Verdana", stack: "Verdana, Geneva, sans-serif" },
   arial: { label: "Arial", stack: "Arial, Helvetica, sans-serif" },
   calibri: { label: "Calibri", stack: "Calibri, Carlito, sans-serif" },
@@ -22,6 +23,8 @@ export const DEFAULT_FONT_SIZE = 20;
 export const DEFAULT_TEXT_WIDTH = 280;
 const MIN_TEXT_WIDTH = 48;
 const MAX_TEXT_WIDTH = 4096;
+const MIN_FONT_SIZE = 8;
+const MAX_FONT_SIZE = 192;
 
 export type ElementStyle = {
   color?: string;
@@ -51,8 +54,44 @@ export type Shape = Connector | (PositionedShape & (
   | { type: "circle"; radius: number }
   | { type: "image"; src: string; width: number; height: number }
   | { type: "text"; text: string; marks?: TextMark[]; width?: number }
-  | { type: FreehandTool; points: number[]; strokeWidth: number }
+  | { type: "pencil"; points: number[]; strokeWidth: number }
+  | { type: "marker"; points: number[]; strokeWidth: number; textTarget?: string }
 ));
+
+export type TextGeometry = Point & { width: number; fontSize: number };
+export type TextResizeHandle = "left" | "right" | "top-left" | "top-right" | "bottom-left" | "bottom-right";
+
+export function resizeText(
+  shape: Extract<Shape, { type: "text" }>,
+  handle: TextResizeHandle,
+  delta: Point,
+  height: number,
+): TextGeometry {
+  const width = shape.width ?? DEFAULT_TEXT_WIDTH;
+  const fontSize = shape.fontSize ?? DEFAULT_FONT_SIZE;
+  const left = handle.endsWith("left");
+  const top = handle.startsWith("top");
+  const horizontal = left ? -delta.x : delta.x;
+  const corner = handle !== "left" && handle !== "right";
+  if (!corner) {
+    const nextWidth = Math.round(Math.max(MIN_TEXT_WIDTH, Math.min(MAX_TEXT_WIDTH, width + horizontal)));
+    return { x: left ? shape.x + width - nextWidth : shape.x, y: shape.y, width: nextWidth, fontSize };
+  }
+
+  const vertical = top ? -delta.y : delta.y;
+  const projectedScale = 1 + (horizontal * width + vertical * height) / (width ** 2 + height ** 2);
+  const minSize = Math.max(MIN_FONT_SIZE, Math.ceil(fontSize * MIN_TEXT_WIDTH / width));
+  const maxSize = Math.min(MAX_FONT_SIZE, Math.floor(fontSize * MAX_TEXT_WIDTH / width));
+  const nextFontSize = Math.max(minSize, Math.min(maxSize, Math.round(fontSize * projectedScale)));
+  const scale = nextFontSize / fontSize;
+  const nextWidth = Math.round(width * scale);
+  return {
+    x: left ? shape.x + width - nextWidth : shape.x,
+    y: top ? shape.y + height * (1 - scale) : shape.y,
+    width: nextWidth,
+    fontSize: nextFontSize,
+  };
+}
 
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -116,7 +155,8 @@ export function isShape(value: unknown): value is Shape {
       (typeof shape.font !== "string" || !Object.hasOwn(FONTS, shape.font))) return false;
   if (shape.bold !== undefined && typeof shape.bold !== "boolean") return false;
   if (shape.fontSize !== undefined &&
-      (typeof shape.fontSize !== "number" || !FONT_SIZES.includes(shape.fontSize))) return false;
+      (typeof shape.fontSize !== "number" || !Number.isInteger(shape.fontSize) ||
+        shape.fontSize < MIN_FONT_SIZE || shape.fontSize > MAX_FONT_SIZE)) return false;
 
   switch (shape.type) {
     case "square":
@@ -142,7 +182,9 @@ export function isShape(value: unknown): value is Shape {
         );
     case "pencil":
     case "marker":
-      return typeof shape.strokeWidth === "number" && shape.strokeWidth >= 1 &&
+      return (shape.type !== "marker" || shape.textTarget === undefined ||
+        (typeof shape.textTarget === "string" && !!shape.textTarget && shape.textTarget !== shape.id)) &&
+        typeof shape.strokeWidth === "number" && shape.strokeWidth >= 1 &&
         shape.strokeWidth <= MAX_STROKE_WIDTH &&
         Array.isArray(shape.points) && shape.points.length >= 2 &&
         shape.points.length <= MAX_STROKE_POINTS * 2 && shape.points.length % 2 === 0 &&

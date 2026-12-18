@@ -2,15 +2,28 @@ import "konva/lib/shapes/Arrow.js";
 import "konva/lib/shapes/Text.js";
 import "konva/lib/shapes/Circle.js";
 import "konva/lib/shapes/Line.js";
+import "konva/lib/shapes/Rect.js";
 import type { Text as KonvaText } from "konva/lib/shapes/Text";
-import { useState } from "react";
-import { Arrow, Circle, Group, Line, Text } from "react-konva/lib/ReactKonvaCore.js";
-import { DEFAULT_DRAWING_COLOR, DEFAULT_FILL, DEFAULT_FONT_SIZE, DEFAULT_TEXT_WIDTH, FONTS, resizeShape, type Point, type Shape } from "../../types/shapes";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Arrow, Circle, Group, Line, Rect, Text } from "react-konva/lib/ReactKonvaCore.js";
+import {
+  DEFAULT_DRAWING_COLOR, DEFAULT_FILL, DEFAULT_FONT_SIZE, DEFAULT_TEXT_WIDTH, FONTS,
+  resizeShape, resizeText, type Point, type Shape, type TextGeometry, type TextResizeHandle,
+} from "../../types/shapes";
 import type { ConnectorEndpoint } from "../../utils/connectors";
 import BoardImage from "./BoardImage";
 import Rectangle from "./Rectangle";
 import { textCharacterStyle } from "./textCharacterStyle";
 import { toggleChecklistItem } from "../../utils/checklist";
+
+const textHandles = ["top-left", "top-right", "bottom-left", "bottom-right", "left", "right"] as const;
+
+type TextResizeGesture = {
+  shape: Extract<Shape, { type: "text" }>;
+  handle: TextResizeHandle;
+  origin: Point;
+  height: number;
+};
 
 type BoardShapeProps = {
   shape: Shape;
@@ -21,6 +34,7 @@ type BoardShapeProps = {
   preview?: boolean;
   onImageResize?: (id: string, width: number, height: number) => void;
   onResize?: (id: string, point: Point) => void;
+  onTextResize?: (id: string, geometry: TextGeometry) => void;
   onConnectorPreview?: (point: Point | undefined, fixed?: Point) => Point | undefined;
   onConnectorEnd?: (id: string, endpoint: ConnectorEndpoint, point: Point) => void;
   onArrowBend?: (id: string, bend: Point) => void;
@@ -28,12 +42,29 @@ type BoardShapeProps = {
 };
 
 export default function BoardShape({
-  shape: savedShape, selectionMode, showHandles, dark, scale = 1, preview, onImageResize, onResize, onArrowBend, onConnectorPreview, onConnectorEnd, onChecklistChange,
+  shape: savedShape, selectionMode, showHandles, dark, scale = 1, preview, onImageResize, onResize,
+  onTextResize, onArrowBend, onConnectorPreview, onConnectorEnd, onChecklistChange,
 }: BoardShapeProps) {
   const [dragSize, setDragSize] = useState<Point>();
-  const shape = dragSize ? resizeShape(savedShape, dragSize) : savedShape;
+  const [dragText, setDragText] = useState<TextGeometry>();
+  const textNode = useRef<KonvaText>(null);
+  const textGesture = useRef<TextResizeGesture | null>(null);
+  const [textHeight, setTextHeight] = useState(0);
+  const shape = savedShape.type === "text" && dragText ? { ...savedShape, ...dragText } :
+    dragSize ? resizeShape(savedShape, dragSize) : savedShape;
   const stroke = shape.color ?? DEFAULT_DRAWING_COLOR;
   const selectionColor = dark ? "#b9aaff" : "#5b38db";
+
+  useLayoutEffect(() => {
+    if (showHandles && textNode.current) setTextHeight(textNode.current.height());
+  });
+
+  function getTextResizeGeometry(point: Point | null | undefined) {
+    const gesture = textGesture.current;
+    if (!gesture || !point) return;
+    const { shape, handle, origin, height } = gesture;
+    return resizeText(shape, handle, { x: point.x - origin.x, y: point.y - origin.y }, height);
+  }
 
   const [dragBend, setDragBend] = useState<Point>();
   const [connectorDrag, setConnectorDrag] = useState<{ endpoint: ConnectorEndpoint; point?: Point }>();
@@ -54,10 +85,9 @@ export default function BoardShape({
   const resizePoint = isLine ? { x: shape.dx, y: shape.dy } :
     shape.type === "rectangle" ? { x: shape.width, y: shape.height } :
     shape.type === "square" ? { x: shape.size, y: shape.size } :
-    shape.type === "circle" ? { x: shape.radius, y: 0 } :
-    shape.type === "text" ? { x: shape.width ?? DEFAULT_TEXT_WIDTH, y: 4 + (shape.fontSize ?? DEFAULT_FONT_SIZE) / 2 } : null;
+    shape.type === "circle" ? { x: shape.radius, y: 0 } : null;
 
-  return (
+  const artwork = (
     <Group
       id={shape.id}
       name={shape.type === "pencil" || shape.type === "marker" ? "board-shape freehand-stroke" : "board-shape"}
@@ -142,7 +172,7 @@ export default function BoardShape({
       {showHandles && resizePoint && (
         <Circle
           {...resizePoint}
-          radius={(shape.type === "text" ? 10 : 6) / scale}
+          radius={6 / scale}
           hitStrokeWidth={12 / scale}
           fill="#5b38db"
           stroke="#fff"
@@ -187,6 +217,7 @@ export default function BoardShape({
       )}
       {shape.type === "text" && (
         <Text
+          ref={textNode}
           text={shape.text}
           charRenderFunc={shape.marks?.length || /^☑ /m.test(shape.text) ? textCharacterStyle(shape, dark) : undefined}
           onPointerDown={(event) => {
@@ -215,5 +246,69 @@ export default function BoardShape({
         />
       )}
     </Group>
+  );
+
+  return (
+    <>
+      {artwork}
+      {showHandles && onTextResize && savedShape.type === "text" && shape.type === "text" && textHeight > 0 && (
+        <Group x={shape.x} y={shape.y}>
+          {textHandles.map((handle) => {
+            const side = handle === "left" || handle === "right";
+            const width = (side ? 8 : 10) / scale;
+            const height = (side ? 16 : 10) / scale;
+            const hitWidth = (side ? 32 : 20) / scale;
+            const hitHeight = Math.min((side ? 18 : 20) / scale, textHeight / 2);
+            const hitOffset = side ? (handle === "left" ? -8 : 8) / scale : 0;
+            return (
+              <Rect
+                key={handle}
+                name={`text-resize-${handle}`}
+                x={handle.endsWith("left") ? 0 : shape.width ?? DEFAULT_TEXT_WIDTH}
+                y={side ? textHeight / 2 : handle.startsWith("top") ? 0 : textHeight}
+                width={width}
+                height={height}
+                offsetX={width / 2}
+                offsetY={height / 2}
+                cornerRadius={(side ? 4 : 2) / scale}
+                fill={selectionColor}
+                stroke={dark ? "#33244e" : "#fff"}
+                strokeWidth={2 / scale}
+                hitStrokeWidth={0}
+                hitFunc={(context, node) => {
+                  context.beginPath();
+                  context.rect((width - hitWidth) / 2 + hitOffset, (height - hitHeight) / 2, hitWidth, hitHeight);
+                  context.closePath();
+                  context.fillStrokeShape(node);
+                }}
+                draggable
+                // A prévia posiciona a alça e o Konva conduz o gesto.
+                dragBoundFunc={function () { return this.getAbsolutePosition(); }}
+                onPointerDown={(event) => {
+                  event.cancelBubble = true;
+                  const origin = event.target.getLayer()?.getRelativePointerPosition();
+                  textGesture.current = origin && event.evt.button === 0
+                    ? { shape: savedShape, handle, origin, height: textHeight }
+                    : null;
+                }}
+                onPointerCancel={() => {
+                  textGesture.current = null;
+                  setDragText(undefined);
+                }}
+                onDragMove={(event) => {
+                  setDragText(getTextResizeGeometry(event.target.getLayer()?.getRelativePointerPosition()));
+                }}
+                onDragEnd={(event) => {
+                  const geometry = getTextResizeGeometry(event.target.getLayer()?.getRelativePointerPosition());
+                  textGesture.current = null;
+                  setDragText(undefined);
+                  if (geometry && event.evt.type !== "touchcancel") onTextResize(savedShape.id, geometry);
+                }}
+              />
+            );
+          })}
+        </Group>
+      )}
+    </>
   );
 }

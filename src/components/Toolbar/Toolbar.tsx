@@ -7,25 +7,39 @@ import {
 } from "../../types/shapes";
 
 const tools = [
-  { id: "select", label: "Selecionar", icon: "↖", key: "V" },
-  { id: "rectangle", label: "Retângulo", icon: "▭", key: "S" },
-  { id: "circle", label: "Círculo", icon: "○", key: "C" },
-  { id: "arrow", label: "Seta", icon: "↗", key: "A" },
-  { id: "line", label: "Linha", icon: "╱", key: "L" },
-  { id: "pencil", label: "Lápis", icon: "✎", key: "P" },
-  { id: "marker", label: "Marca-texto", icon: "▰", key: "M" },
-  { id: "erase", label: "Borracha", icon: "◇", key: "B" },
-  { id: "text", label: "Texto", icon: "T", key: "T" },
+  { id: "select", label: "Selecionar", key: "V" },
+  { id: "rectangle", label: "Retângulo", key: "S" },
+  { id: "circle", label: "Círculo", key: "C" },
+  { id: "arrow", label: "Seta", key: "A" },
+  { id: "line", label: "Linha", key: "L" },
+  { id: "pencil", label: "Lápis", key: "P" },
+  { id: "marker", label: "Marca-texto", key: "M" },
+  { id: "erase", label: "Borracha", key: "B" },
+  { id: "text", label: "Texto", key: "T" },
 ] as const;
 
-const mobileIconPaths: Partial<Record<Tool, string>> = {
+const toolIconPaths = {
   select: "m5 3 14 9-7 1.5L9 20 5 3Z",
   rectangle: "M3 6h18v12H3z",
   circle: "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z",
   arrow: "M4 19 20 5m-8 0h8v8",
   line: "M4 20 20 4",
   text: "M5 6V4h14v2M12 4v16m-4 0h8",
+  erase: "m3.5 13.5 9.7-9.7a2 2 0 0 1 2.8 0l4.2 4.2a2 2 0 0 1 0 2.8L11 20H8l-4.5-3.7a2 2 0 0 1 0-2.8ZM8 9l8 8m-5 3h10",
 };
+
+function ToolIcon({ tool }: { tool: Tool }) {
+  if (tool === "pencil" || tool === "marker") {
+    return <img className="tool-icon" src={tool === "pencil" ? pencilIcon : markerIcon} alt="" width={20} height={20} />;
+  }
+
+  return (
+    <svg className="tool-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d={toolIconPaths[tool]} />
+    </svg>
+  );
+}
 
 function clampDockPosition(position: number) {
   return Math.max(0, Math.min(100, position));
@@ -188,7 +202,13 @@ export default function Toolbar({
                 const step = event.key === "ArrowLeft" ? -10 : 10;
                 setDockPosition((current) => clampDockPosition(current + step));
               }}
-            ><span aria-hidden="true">⠿</span></button>
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+                <circle cx="9" cy="6" r="1.2" /><circle cx="15" cy="6" r="1.2" />
+                <circle cx="9" cy="12" r="1.2" /><circle cx="15" cy="12" r="1.2" />
+                <circle cx="9" cy="18" r="1.2" /><circle cx="15" cy="18" r="1.2" />
+              </svg>
+            </button>
             <details className="shortcuts" ref={shortcutMenu}>
               <summary title="Atalhos">
                 Atalhos
@@ -199,7 +219,7 @@ export default function Toolbar({
                 </svg>
               </summary>
               <dl className="shortcut-list">
-                {tools.map(({ id, label, icon, key }) => (
+                {tools.map(({ id, label, key }) => (
                   <div key={id}>
                     <dt>
                       <button
@@ -216,7 +236,7 @@ export default function Toolbar({
                           }
                         }}
                       >
-                        <span className="tool-icon" aria-hidden="true">{icon}</span>
+                        <ToolIcon tool={id} />
                         {label}
                       </button>
                     </dt>
@@ -283,7 +303,7 @@ export default function Toolbar({
               </dl>
             </details>
             <div ref={drawingTools} className="drawing-tools">
-              {tools.filter(({ id }) => id !== "erase").map(({ id, label, icon, key }) => (
+              {tools.filter(({ id }) => id !== "erase").map(({ id, label, key }) => (
                 <button
                   key={id}
                   type="button"
@@ -295,17 +315,7 @@ export default function Toolbar({
                   aria-keyshortcuts={`Alt+${key}`}
                   onClick={() => onToolChange(id)}
                 >
-                  {id === "pencil" || id === "marker" ? (
-                    <img src={id === "pencil" ? pencilIcon : markerIcon} alt="" width={20} height={20} />
-                  ) : (
-                    <>
-                      <span className="tool-icon desktop-tool-icon" aria-hidden="true">{icon}</span>
-                      <svg className="mobile-tool-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none"
-                        stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d={mobileIconPaths[id]} />
-                      </svg>
-                    </>
-                  )}
+                  <ToolIcon tool={id} />
                 </button>
               ))}
               <button
@@ -318,11 +328,7 @@ export default function Toolbar({
                 disabled={disabled}
                 onClick={() => onToolChange(activeTool === "erase" ? "select" : "erase")}
               >
-                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none"
-                  stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="m3.5 13.5 9.7-9.7a2 2 0 0 1 2.8 0l4.2 4.2a2 2 0 0 1 0 2.8L11 20H8l-4.5-3.7a2 2 0 0 1 0-2.8Z"/>
-                  <path d="m8 9 8 8m-5 3h10"/>
-                </svg>
+                <ToolIcon tool="erase" />
               </button>
               <label className="tool-color compact-style" title={importing ? "Abrindo imagem…" : "Inserir imagem"}>
                 <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"
@@ -426,6 +432,9 @@ export default function Toolbar({
                 disabled={disabled || styleType !== "text"}
                 onChange={(event) => onStyleChange({ fontSize: Number(event.target.value) })}
               >
+                {style?.fontSize !== undefined && !FONT_SIZES.includes(style.fontSize) && (
+                  <option value={style.fontSize}>{style.fontSize} px</option>
+                )}
                 {FONT_SIZES.map((size) => <option key={size} value={size}>{size} px</option>)}
               </select>
             </label>

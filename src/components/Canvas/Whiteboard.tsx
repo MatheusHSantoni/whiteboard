@@ -3,9 +3,10 @@ import type { Layer as KonvaLayer } from "konva/lib/Layer";
 import type { KonvaEventObject } from "konva/lib/Node";
 import { Circle, Group, Layer, Rect, Stage } from "react-konva/lib/ReactKonvaCore.js";
 import { isConnector, moveConnectedShapes, type ConnectorEndpoint } from "../../utils/connectors";
+import { findMarkedText } from "../../utils/markerAttachment";
 import BoardShape from "../Shapes/BoardShape";
 import InlineTextEditor from "./InlineTextEditor";
-import { createDrawing, DEFAULT_FONT_SIZE, DEFAULT_TEXT_WIDTH, FONTS, MAX_STROKE_POINTS, type FreehandTool, type TextMark, type DrawingTool, type ElementStyle, type Point, type Shape, type Tool } from "../../types/shapes";
+import { createDrawing, DEFAULT_FONT_SIZE, DEFAULT_TEXT_WIDTH, FONTS, MAX_STROKE_POINTS, type FreehandTool, type TextGeometry, type TextMark, type DrawingTool, type ElementStyle, type Point, type Shape, type Tool } from "../../types/shapes";
 
 type ConnectorSnap = { point: Point; target?: string; bounds?: ReturnType<typeof selectionBounds> };
 
@@ -78,6 +79,7 @@ type WhiteboardProps = {
   onMove: (ids: string[], delta: Point) => void;
   onImageResize: (id: string, width: number, height: number) => void;
   onResize: (id: string, point: Point) => void;
+  onTextResize: (id: string, geometry: TextGeometry) => void;
   onConnectorEnd: (id: string, end: ConnectorEndpoint, point: Point, target?: string) => void;
   onArrowBend: (id: string, bend: Point) => void;
 };
@@ -92,7 +94,7 @@ function selectionBounds(start: Point, end: Point) {
 }
 
 export default function Whiteboard({
-  layer, tool, drawingStyle, strokeWidth, scale, surface, showGrid, onErase, selectedIds, onSelect, shapes, disabled, onAdd, onTextEdit, onMove, onImageResize, onResize, onArrowBend, onConnectorEnd,
+  layer, tool, drawingStyle, strokeWidth, scale, surface, showGrid, onErase, selectedIds, onSelect, shapes, disabled, onAdd, onTextEdit, onMove, onImageResize, onResize, onTextResize, onArrowBend, onConnectorEnd,
 }: WhiteboardProps) {
   const container = useRef<HTMLDivElement>(null);
   const [offset, setOffset] = useState<Point>({ x: 0, y: 0 });
@@ -102,8 +104,19 @@ export default function Whiteboard({
   const eraserRadius = (tool === "erase" ? strokeWidth ?? 16 : 16) / 2;
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
   const [endpointSnap, setEndpointSnap] = useState<ConnectorSnap>();
+  const [caveatReady, setCaveatReady] = useState(false);
   const [gesture, setGesture] = useState<Gesture | null>(null);
   const [textPosition, setTextPosition] = useState<(Point & ElementStyle & { id?: string; text?: string; marks?: TextMark[]; width?: number }) | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void document.fonts.load("16px Caveat").then((fonts) => {
+      if (active && fonts.length) setCaveatReady(true);
+    }).catch(() => {
+      // A pilha da fonte mantém o texto legível caso o arquivo falhe.
+    });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     if (!container.current) return;
@@ -161,6 +174,16 @@ export default function Whiteboard({
     if (eraseGesture.current?.pointerId === pointerId) eraseGesture.current = null;
   }
 
+  function selectionTarget(id: string | undefined) {
+    if (!id) return;
+    const shape = shapes.find((item) => item.id === id);
+    if (shape?.type === "marker" && shape.textTarget &&
+        shapes.some((item) => item.id === shape.textTarget && item.type === "text")) {
+      return shape.textTarget;
+    }
+    return id;
+  }
+
   function startGesture(event: KonvaEventObject<PointerEvent>) {
     if (disabled || gesture || eraseGesture.current || textPosition || event.evt.button !== 0) return;
     const start = layer.current?.getRelativePointerPosition();
@@ -172,7 +195,6 @@ export default function Whiteboard({
       return;
     }
 
-    const shapeId = event.target.findAncestor(".board-shape")?.id();
     if (tool === "erase") {
       const point = layer.current?.getStage()?.getPointerPosition();
       if (!point) return;
@@ -186,6 +208,7 @@ export default function Whiteboard({
     const pointerId = event.evt.pointerId;
     const base = { pointerId, start, current: start };
     if (tool === "select") {
+      const shapeId = selectionTarget(event.target.findAncestor(".board-shape")?.id());
       if (!shapeId) {
         onSelect([]);
         setGesture({ ...base, type: "marquee" });
@@ -295,7 +318,10 @@ export default function Whiteboard({
     }
 
     if ("points" in gesture) {
-      onAdd(makeStroke(gesture, crypto.randomUUID(), addStrokePoint(gesture, current)));
+      const stroke = makeStroke(gesture, crypto.randomUUID(), addStrokePoint(gesture, current));
+      const canvasLayer = layer.current;
+      const textTarget = stroke.type === "marker" && canvasLayer ? findMarkedText(canvasLayer, stroke) : undefined;
+      onAdd(textTarget && stroke.type === "marker" ? { ...stroke, textTarget } : stroke);
       return;
     }
 
@@ -382,7 +408,7 @@ export default function Whiteboard({
         {...dimensions}
         onDblClick={(event) => {
           if (disabled || tool !== "select" || textPosition || event.evt.button !== 0) return;
-          const id = event.target.findAncestor(".board-shape")?.id();
+          const id = selectionTarget(event.target.findAncestor(".board-shape")?.id());
           const shape = shapes.find((item) => item.id === id);
           if (shape?.type !== "text") return;
 
@@ -397,7 +423,7 @@ export default function Whiteboard({
         <Layer ref={layer} x={offset.x} y={offset.y} scaleX={scale} scaleY={scale}>
           {displayedShapes.filter((shape) => shape.id !== textPosition?.id).map((shape) => (
             <BoardShape
-              key={shape.id}
+              key={`${shape.id}:${shape.type === "text" && shape.font === "caveat" && caveatReady}`}
               shape={shape}
               onChecklistChange={!disabled && (tool === "select" || tool === "text") ? onTextEdit : undefined}
               selectionMode={tool === "select"}
@@ -406,6 +432,7 @@ export default function Whiteboard({
               showHandles={selected.size === 1 && selected.has(shape.id)}
               onImageResize={onImageResize}
               onResize={onResize}
+              onTextResize={onTextResize}
               onArrowBend={onArrowBend}
               onConnectorPreview={(point, fixed) => {
                 const snap = point && snapConnectorPoint(point);

@@ -1,3 +1,11 @@
+@font-face {
+  font-family: Caveat;
+  src: url("./assets/Caveat.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   color: #222d49;
   background: #f5f6fb;
@@ -33,12 +41,6 @@ body { margin: 0; }
 }
 
 .board-header-controls { margin-inline-start: auto; gap: 16px; }
-
-.board-view-controls {
-  display: grid;
-  justify-items: end;
-  gap: 6px;
-}
 
 .board-surface {
   color: #293452;
@@ -113,12 +115,12 @@ p { margin: 0; }
 .tool-dock {
   align-self: start;
   display: flex;
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid #d7dbea;
-  border-radius: 14px;
+  gap: 6px;
+  padding: 5px;
+  border: 1px solid var(--editor-border);
+  border-radius: 12px;
   background: #fff;
-  box-shadow: 0 4px 14px #222d4914;
+  box-shadow: 0 2px 8px #29213e0a;
   align-items: center;
   width: max-content;
   max-width: 100%;
@@ -143,7 +145,7 @@ p { margin: 0; }
 .drawing-tools {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 3px;
 }
 
 .tool-dock-primary { align-items: center; min-width: 0; }
@@ -156,7 +158,12 @@ p { margin: 0; }
   max-width: 100%;
   margin-inline-start: 4px;
   padding-inline-start: 8px;
-  border-inline-start: 1px solid #d7dbea;
+  border-inline-start: 1px solid var(--editor-border);
+}
+
+.style-dock:not(:has(> :is(input:enabled, button:enabled, .compact-style:has(select:enabled), .fill-menu:has(summary[aria-disabled="false"])))),
+.style-dock > :is(input:disabled, .compact-style:has(select:disabled), button:disabled, .fill-menu:has(summary[aria-disabled="true"])) {
+  display: none;
 }
 
 .style-dock .fill-menu > .shortcut-list {
@@ -169,42 +176,74 @@ p { margin: 0; }
 }
 
 .board-editor {
-  gap: 4px;
-  padding: 8px 12px;
+  --editor-border: #e0dde7;
+  --editor-hover: #f0edf6;
+  gap: 8px;
+  padding: 8px 12px 10px;
+  background: #f6f5f8;
 }
 
-.board-editor .app-header { gap: 4px 10px; }
-.board-editor h1 {
-  font-size: 1.15rem;
-  min-width: 0;
-  max-width: min(100%, 24rem);
+.board-editor .app-header { position: relative; z-index: 5; gap: 4px 10px; }
+.board-editor .app-header :is(.board-title, .board-picker-label) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
   overflow: hidden;
-  text-overflow: ellipsis;
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 
 .board-editor .board-library { min-width: 0; }
-.board-editor .board-library select { max-width: min(12rem, 50vw); }
+.board-editor .app-header :is(.board-library > label > select, summary) {
+  min-height: 36px;
+  padding: 4px 9px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: inherit;
+  background: transparent;
+  align-content: center;
+}
+
+.board-editor .app-header .board-library > label > select {
+  max-width: min(18rem, 52vw);
+  font-weight: 650;
+  font-size: 0.9375rem;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.board-editor .app-header > .board-library > details > form {
+  position: absolute;
+  z-index: 6;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-start: 0;
+  width: min(24rem, 100%);
+  display: grid;
+  padding: 10px;
+  border: 1px solid var(--editor-border);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 6px 18px #29213e14;
+}
+
+.board-editor .app-header > .board-library > details > form label { display: grid; min-width: 0; }
+.board-editor .app-header > .board-library > details > form input { width: 100%; }
+.board-editor .app-header > .board-library > details > form button { justify-self: start; }
 
 .board-grid-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 7px;
   font-size: 0.75rem;
   cursor: pointer;
 }
 
 .board-grid-toggle input { accent-color: #583ce0; }
-.board-label-short, .tool-dock :is(.mobile-tool-icon, .mobile-shortcuts-icon) { display: none; }
+.board-actions-icon, .tool-dock .mobile-shortcuts-icon { display: none; }
 .board-surface .surface-label { min-width: auto; }
 .board-actions { position: relative; z-index: 5; }
 
-.board-actions > summary {
-  border: 1px solid #d7dbea;
-  border-radius: 8px;
-  background: #fff;
-  cursor: pointer;
-}
+.board-actions > summary { cursor: pointer; }
 
 .board-action-list {
   position: absolute;
@@ -212,22 +251,35 @@ p { margin: 0; }
   top: calc(100% + 4px);
   display: grid;
   gap: 4px;
-  min-width: 9rem;
-  padding: 5px;
-  border: 1px solid #d7dbea;
+  width: min(15rem, calc(100vw - 16px));
+  padding: 6px;
+  border: 1px solid var(--editor-border);
   border-radius: 10px;
   background: #fff;
-  box-shadow: 0 8px 26px #222d4922;
+  box-shadow: 0 6px 18px #29213e14;
 }
 
-.board-action-list button { text-align: start; }
+.board-appearance {
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  border-bottom: 1px solid var(--editor-border);
+}
+
+.board-appearance .board-surface {
+  display: grid;
+  grid-template-columns: auto minmax(44px, 1fr) auto;
+  gap: 6px;
+}
+
+.board-action-list button { border-color: transparent; text-align: start; }
 .board-action-list .delete-board { color: #982939; }
 
-.board-editor .instructions { min-height: 1.5em; }
+.board-editor .instructions { padding-inline: 1px; }
+.board-editor .instructions:empty { display: none; }
 .board-editor .app-header :is(.save-status, .board-surface, .board-library label) { font-size: 0.75rem; }
 .board-editor .board-header-controls { gap: 8px; }
-.board-editor .board-view-controls { gap: 2px; }
-.board-editor .board-surface input { width: 80px; }
+.board-editor .board-surface input { width: 100%; }
 .board-editor .board-library { gap: 4px 8px; }
 
 .board-editor .app-header :is(button, summary, select),
@@ -238,10 +290,10 @@ p { margin: 0; }
   font-size: 0.75rem;
 }
 
-.board-editor .app-header :is(button, summary, select) { padding-block: 2px; }
-
-.tool-dock .icon-tool-button { min-width: 28px; min-height: 28px; }
-.tool-dock .icon-tool-button :is(img, svg) { width: 16px; height: 16px; }
+.tool-dock .icon-tool-button { min-width: 34px; min-height: 34px; }
+.tool-dock .icon-tool-button :is(img, svg) { width: 20px; height: 20px; }
+.tool-dock .dock-grip { min-width: 26px; color: #6b647c; }
+.tool-dock .drawing-tools > .compact-style { min-height: 34px; }
 .style-dock > .tool-color { justify-content: space-between; gap: 4px; }
 .color-swatch {
   align-self: center;
@@ -286,16 +338,15 @@ button:focus-visible {
 }
 
 .toolbar button[aria-pressed="true"] {
-  border-color: #7964e9;
+  border-color: #b9a9ee;
   color: #442db5;
-  background: #e9e2ff;
-  box-shadow: inset 0 0 0 1px #7964e9;
+  background: #eee8fe;
 }
 
 .tool-icon {
-  width: 1.1rem;
-  text-align: center;
-  font-weight: 700;
+  width: 18px;
+  height: 18px;
+  flex: none;
 }
 
 .tool-color {
@@ -423,21 +474,30 @@ button:focus-visible {
   right: 12px;
   bottom: 12px;
   z-index: 1;
-  gap: 4px;
+  gap: 0;
+  padding: 2px;
+  border: 1px solid var(--editor-border);
+  border-radius: 10px;
+  background: #fff;
 }
 
 .zoom-controls button {
-  min-width: 40px;
+  min-width: 36px;
+  border-color: transparent;
+  padding-inline: 6px;
+  font-variant-numeric: tabular-nums;
 }
+
+.zoom-controls button:nth-child(2) { min-width: 52px; font-weight: 600; }
 
 .quadro {
   position: relative;
   flex: 1;
   min-height: var(--board-min-height, 420px);
   overflow: hidden;
-  border: 1px solid #d7dbea;
-  border-radius: 14px;
-  background: radial-gradient(circle, #dce0ed 1px, transparent 1px) 0 0 / 20px 20px #fffdf3;
+  border: 1px solid #e5e0d7;
+  border-radius: 10px;
+  background: radial-gradient(circle, #ded9e3 1px, transparent 1px) 0 0 / 20px 20px #fffdf3;
   touch-action: none;
 }
 
@@ -582,16 +642,37 @@ button:focus-visible {
 .board-dialog h2 { margin: 0 0 0.75rem; font-size: 1.1rem; }
 .board-dialog-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 
+.tool-dock :is(.drawing-tools, .tool-dock-primary) > :is(button:not([aria-pressed="true"]), .compact-style),
+.tool-dock-primary > .shortcuts > summary {
+  border-color: transparent;
+  background: transparent;
+}
+
+.board-editor .app-header details[open] > summary,
+.tool-dock-primary > .shortcuts[open] > summary { background: var(--editor-hover); }
+
+.board-editor .app-header :is(summary, select):focus-visible {
+  outline: 2px solid #583ce0;
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .board-editor .app-header :is(summary, select:enabled, .board-action-list button:enabled):hover,
+  .tool-dock :is(.drawing-tools, .tool-dock-primary) > :is(button:enabled:not([aria-pressed="true"]), .compact-style):hover,
+  .tool-dock-primary > .shortcuts > summary:hover,
+  .zoom-controls button:enabled:hover { background: var(--editor-hover); }
+}
+
 @media (max-width: 560px) {
   .board-editor { padding-inline: 8px; }
   .board-editor .app-header {
     position: relative;
     z-index: 5;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    gap: 4px 8px;
+    grid-template-columns: minmax(0, 1fr) auto auto 44px;
+    gap: 4px 5px;
   }
-  .board-editor .app-header :is(.board-title, .board-picker-label, .save-status-location) {
+  .save-status-location {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -603,38 +684,14 @@ button:focus-visible {
   .board-editor .save-status { grid-area: 1 / 2; white-space: nowrap; }
   .board-editor .app-header > .board-library > label { grid-area: 1 / 1; min-width: 0; }
   .board-editor .app-header > .board-library > details { grid-area: 1 / 3; }
-  .board-editor .app-header > .board-library > details > form {
-    position: absolute;
-    z-index: 6;
-    inset: 48px 0 auto;
-    display: grid;
-    border: 1px solid #d7dbea;
-    border-radius: 10px;
-    background: #fff;
-    box-shadow: 0 8px 26px #222d4922;
+  .board-editor .app-header .board-library > label > select {
+    width: 100%;
+    max-width: 100%;
+    padding-inline-start: 6px;
+    font-size: 0.875rem;
   }
-  .board-editor .app-header > .board-library > details > form label { display: grid; min-width: 0; }
-  .board-editor .app-header > .board-library > details > form input { width: 100%; }
-  .board-editor .app-header > .board-library > details > form button { justify-self: start; }
-  .board-editor .app-header .board-library select { width: 100%; max-width: 100%; }
-  .board-editor .board-library summary {
-    border: 1px solid #d7dbea;
-    border-radius: 8px;
-    background: #fff;
-  }
-  .board-editor .board-view-controls {
-    grid-area: 2 / 1 / auto / -1;
-    grid-auto-flow: row;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    justify-items: stretch;
-    align-items: center;
-    gap: 4px 8px;
-  }
-  .board-editor .board-surface {
-    display: grid;
-    grid-template-columns: auto minmax(44px, 1fr) auto;
-    gap: 4px;
-  }
+  .board-editor .app-header .board-new-suffix { display: none; }
+  .board-actions { grid-area: 1 / 4; }
   .board-editor .board-surface input {
     width: 100%;
     min-width: 0;
@@ -656,11 +713,10 @@ button:focus-visible {
     border-radius: 999px;
     background: linear-gradient(to right, #fff, #fffdf3, #121212);
   }
-  .board-label-full, .board-actions-label { display: none; }
-  .board-label-short { display: inline; }
   .board-grid-toggle { min-height: 44px; min-width: 44px; gap: 4px; }
   .board-grid-toggle input { width: 16px; height: 16px; margin: 0; }
   .board-editor .app-header :is(button, summary, select, .board-surface input, .board-library input),
+  .board-editor .app-header :is(.board-library > label > select, .board-library > details > summary, .board-actions > summary),
   .board-editor .board-dialog button,
   .board-editor .zoom-controls button {
     min-height: 44px;
@@ -671,6 +727,15 @@ button:focus-visible {
     font-size: 0.875rem;
   }
   .board-editor .app-header summary { align-content: center; padding-inline: 8px; }
+  .board-editor .app-header .board-actions > summary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0;
+    list-style: none;
+  }
+  .board-actions > summary::-webkit-details-marker { display: none; }
+  .board-actions-icon { display: block; flex: none; width: 22px; height: 22px; }
   .board-editor .zoom-controls { right: 8px; bottom: 8px; }
 
   .tool-dock {
@@ -707,12 +772,7 @@ button:focus-visible {
     padding: 0;
     border: 0;
   }
-  .style-dock > :is(input:disabled, .compact-style:has(select:disabled), button:disabled, .fill-menu:has(summary[aria-disabled="true"])) {
-    display: none;
-  }
-  .style-dock:has(> :is(input:enabled, button:enabled, .compact-style:has(select:enabled), .fill-menu:has(summary[aria-disabled="false"]))) {
-    margin-block-start: 4px;
-  }
+  .style-dock { margin-block-start: 4px; }
   .style-dock .tool-font {
     display: block;
     max-width: 3.75rem;
@@ -727,8 +787,6 @@ button:focus-visible {
     min-width: 44px;
     font-size: 0.875rem;
   }
-  .tool-dock .desktop-tool-icon { display: none; }
-  .tool-dock .mobile-tool-icon { display: block; }
   .tool-dock .drawing-tools :is(img, svg) { width: 24px; height: 24px; }
   .drawing-tools .compact-style { justify-content: center; }
 
@@ -754,7 +812,6 @@ button:focus-visible {
     overflow-y: auto;
   }
 
-  .board-editor .instructions { min-height: 3em; }
 }
 
 @media (max-height: 700px) {
@@ -764,10 +821,4 @@ button:focus-visible {
   }
 
   .board-editor .app-header { row-gap: 2px; }
-  .board-editor .board-view-controls { grid-auto-flow: column; align-items: center; gap: 4px 8px; }
-}
-
-@media (max-height: 700px) and (max-width: 560px) {
-  .board-editor .board-view-controls { grid-auto-flow: row; }
-  .board-editor .instructions { min-height: 1.5em; }
 }

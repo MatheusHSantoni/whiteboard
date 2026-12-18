@@ -90,7 +90,7 @@ export default function BoardLibrary({ server }: { server: boolean }) {
           </label>
         )}
         <details open={boards.length === 0 ? true : undefined}>
-          <summary>Novo Board</summary>
+          <summary aria-label="Novo Board">Novo<span className="board-new-suffix"> Board</span></summary>
           <form className="board-library" onSubmit={(event) => void addBoard(event)}>
             <label>Nome <input name="name" required maxLength={100} disabled={creating || deleting} /></label>
             <label>Importar arquivo (opcional) <input name="backup" type="file" accept=".json" disabled={creating || deleting} /></label>

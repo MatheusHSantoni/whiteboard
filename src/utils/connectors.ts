@@ -23,7 +23,11 @@ export function setConnectorPoints(shape: Connector, start: Point, end: Point): 
   };
 }
 
-export function updateConnectorTargets(shape: Shape, replace: (id: string) => string | undefined): Shape {
+export function updateShapeTargets(shape: Shape, replace: (id: string) => string | undefined): Shape {
+  if (shape.type === "marker" && shape.textTarget) {
+    const textTarget = replace(shape.textTarget);
+    return textTarget === shape.textTarget ? shape : { ...shape, textTarget };
+  }
   if (!isConnector(shape)) return shape;
   const startTarget = shape.startTarget && replace(shape.startTarget);
   const endTarget = shape.endTarget && replace(shape.endTarget);
@@ -34,12 +38,14 @@ export function updateConnectorTargets(shape: Shape, replace: (id: string) => st
 export function moveConnectedShapes(shapes: Shape[], ids: string[], delta: Point): Shape[] {
   const moving = new Set(ids);
   const targets = new Set(shapes.filter((shape) => !isConnector(shape)).map(({ id }) => id));
+  const movingTexts = new Set(shapes.filter((shape) => shape.type === "text" && moving.has(shape.id)).map(({ id }) => id));
   const follows = (owner: string, target?: string) =>
     moving.has(target && targets.has(target) ? target : owner);
 
   return shapes.map((shape) => {
     if (!isConnector(shape)) {
-      return moving.has(shape.id) ? { ...shape, x: shape.x + delta.x, y: shape.y + delta.y } : shape;
+      const followsText = shape.type === "marker" && shape.textTarget && movingTexts.has(shape.textTarget);
+      return moving.has(shape.id) || followsText ? { ...shape, x: shape.x + delta.x, y: shape.y + delta.y } : shape;
     }
     const moveStart = follows(shape.id, shape.startTarget);
     const moveEnd = follows(shape.id, shape.endTarget);

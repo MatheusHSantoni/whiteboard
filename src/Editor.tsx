@@ -4,14 +4,14 @@ import { flushSync } from "react-dom";
 import type { Layer } from "konva/lib/Layer";
 import { useBoardTab } from "./hooks/useBoardTab";
 import { downloadBoardPng } from "./utils/boardPng";
-import { isConnector, moveConnectedShapes, setConnectorPoints, updateConnectorTargets, type ConnectorEndpoint } from "./utils/connectors";
+import { isConnector, moveConnectedShapes, setConnectorPoints, updateShapeTargets, type ConnectorEndpoint } from "./utils/connectors";
 import { downloadBackup, type BoardStorage } from "./utils/boardLibrary";
 import Whiteboard from "./components/Canvas/Whiteboard";
 import Toolbar from "./components/Toolbar/Toolbar";
 import { readBoardImage } from "./utils/boardImage";
 import { eraseStroke } from "./utils/eraseStroke";
 import { useWhiteboard } from "./hooks/useWhiteboard";
-import { DEFAULT_DRAWING_COLOR, isShapeList, MAX_STROKE_WIDTH, resizeShape, type FreehandTool, type ElementStyle, type Point, type Shape, type TextMark, type Tool } from "./types/shapes";
+import { DEFAULT_DRAWING_COLOR, isShapeList, MAX_STROKE_WIDTH, resizeShape, type FreehandTool, type ElementStyle, type Point, type Shape, type TextGeometry, type TextMark, type Tool } from "./types/shapes";
 
 const BOARD_CLIPBOARD_TYPE = "application/x-whiteboard-shapes+json";
 const PASTE_OFFSET = 20;
@@ -72,7 +72,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
 }) {
   const [tool, setTool] = useState<Tool>("select");
   const [styles, setStyles] = useState<Record<Exclude<Tool, "select" | "erase">, ElementStyle>>({
-    rectangle: { noFill: true }, circle: { noFill: true }, arrow: {}, line: {}, text: {},
+    rectangle: { noFill: true }, circle: { noFill: true }, arrow: {}, line: {}, text: { font: "caveat" },
     pencil: {}, marker: { color: "#fff176" },
   });
   const [strokeWidths, setStrokeWidths] = useState({ pencil: 3, marker: 18, erase: 16 });
@@ -215,7 +215,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
       previousPaste.current = { payload, offset };
       const copyIds = new Map(data.map(({ id }) => [id, crypto.randomUUID()]));
       const copies = data.map((shape) => ({
-        ...updateConnectorTargets(shape, (id) => copyIds.get(id)),
+        ...updateShapeTargets(shape, (id) => copyIds.get(id)),
         id: copyIds.get(shape.id)!,
         x: shape.x + offset,
         y: shape.y + offset,
@@ -263,6 +263,10 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
     updateShape(id, (shape) => resizeShape(shape, point));
   }
 
+  function changeTextSize(id: string, geometry: TextGeometry) {
+    updateShape(id, (shape) => shape.type === "text" ? { ...shape, ...geometry } : shape);
+  }
+
   function editText(id: string, text: string, marks: TextMark[], bold?: boolean) {
     if (!text) {
       eraseShapes([id]);
@@ -288,7 +292,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
   function eraseShapes(ids: string[], historyGroup?: symbol) {
     const removed = new Set(ids);
     board.setShapes((shapes) => shapes.filter((shape) => !removed.has(shape.id)).map((shape) =>
-      updateConnectorTargets(shape, (id) => removed.has(id) ? undefined : id)), historyGroup);
+      updateShapeTargets(shape, (id) => removed.has(id) ? undefined : id)), historyGroup);
     setSelectedIds((current) => current.filter((id) => !removed.has(id)));
   }
 
@@ -300,7 +304,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
       const remaining = shapes.flatMap((shape) => removed.has(shape.id) ? [] :
         eraseStroke(shape, from, to, radius, () => `${token}-${index++}`));
       const remainingIds = new Set(remaining.map(({ id }) => id));
-      return remaining.map((shape) => updateConnectorTargets(shape, (id) => remainingIds.has(id) ? id : undefined));
+      return remaining.map((shape) => updateShapeTargets(shape, (id) => remainingIds.has(id) ? id : undefined));
     }, historyGroup);
   }
 
@@ -335,46 +339,51 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
               {board.dirty ? "Salvando…" : <>Salvo<span className="save-status-location">{server ? " no servidor" : " neste navegador"}</span></>}
             </span>
           )}
-          <div className="board-view-controls">
-            <label className="board-surface">
-              <span className="surface-label">Fundo</span>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={surfacePercent}
-                aria-label="Fundo da lousa"
-                aria-valuetext={`${surfacePercent}%`}
-                onChange={(event) => setSurfacePercent(event.currentTarget.valueAsNumber)}
-              />
-              <span aria-hidden="true">{surfacePercent}%</span>
-            </label>
-            <label className="board-grid-toggle">
-              <input type="checkbox" aria-label="Mostrar grade" checked={showGrid} onChange={(event) => setShowGrid(event.currentTarget.checked)} />
-              <span className="board-label-full">Mostrar grade</span>
-              <span className="board-label-short" aria-hidden="true">Grade</span>
-            </label>
-            <details className="board-actions" onKeyDown={(event) => {
-              if (event.key !== "Escape") return;
-              event.currentTarget.open = false;
-              event.currentTarget.querySelector("summary")?.focus();
-            }} onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
-            }}>
-              <summary aria-label="Ações do quadro">Ações<span className="board-actions-label"> do quadro</span></summary>
-              <div className="board-action-list">
-                <button type="button" disabled={!canExport && !board.saveConflict} onClick={(event) => {
-                  closeBoardActions(event.currentTarget);
-                  exportDialog.current?.showModal();
-                }}>Exportar</button>
-                <button type="button" className="delete-board" disabled={board.dirty || importing || replaced || deleteDisabled} onClick={(event) => {
-                  closeBoardActions(event.currentTarget);
-                  onDeleteBoard();
-                }}>{deleting ? "Excluindo…" : "Excluir Board"}</button>
+          <details className="board-actions" onKeyDown={(event) => {
+            if (event.key !== "Escape") return;
+            event.currentTarget.open = false;
+            event.currentTarget.querySelector("summary")?.focus();
+          }} onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+          }}>
+            <summary title="Ações do quadro">Ações do quadro
+              <svg className="board-actions-icon" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+                <circle cx="5" cy="12" r="1.5" />
+                <circle cx="12" cy="12" r="1.5" />
+                <circle cx="19" cy="12" r="1.5" />
+              </svg>
+            </summary>
+            <div className="board-action-list">
+              <div className="board-appearance">
+                <label className="board-surface">
+                  <span className="surface-label">Fundo</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={surfacePercent}
+                    aria-label="Fundo da lousa"
+                    aria-valuetext={`${surfacePercent}%`}
+                    onChange={(event) => setSurfacePercent(event.currentTarget.valueAsNumber)}
+                  />
+                  <span aria-hidden="true">{surfacePercent}%</span>
+                </label>
+                <label className="board-grid-toggle">
+                  <input type="checkbox" checked={showGrid} onChange={(event) => setShowGrid(event.currentTarget.checked)} />
+                  Mostrar grade
+                </label>
               </div>
-            </details>
-          </div>
+              <button type="button" disabled={!canExport && !board.saveConflict} onClick={(event) => {
+                closeBoardActions(event.currentTarget);
+                exportDialog.current?.showModal();
+              }}>Exportar</button>
+              <button type="button" className="delete-board" disabled={board.dirty || importing || replaced || deleteDisabled} onClick={(event) => {
+                closeBoardActions(event.currentTarget);
+                onDeleteBoard();
+              }}>{deleting ? "Excluindo…" : "Excluir Board"}</button>
+            </div>
+          </details>
         </div>
       </header>
 
@@ -473,6 +482,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
             onMove={moveShapes}
             onImageResize={changeImageSize}
             onResize={changeShapeSize}
+            onTextResize={changeTextSize}
             onArrowBend={changeArrowBend}
             onConnectorEnd={changeConnectorEnd}
           />
@@ -502,7 +512,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
       </div>
       <p className="instructions">
         {!disabled && (tool !== "select" || selectedIds.length === 1) && <>
-          {selected?.type === "text" ? "Dê dois cliques para editar ou arraste a alça roxa para mudar a largura do texto." :
+          {selected?.type === "text" ? "Arraste as laterais para ajustar a quebra de linha ou os cantos para mudar o tamanho. Dê dois cliques para editar." :
             selected?.type === "line" ? "Arraste uma das pontas roxas para reposicionar ou conectar a linha. O ponto branco ajusta a curva." :
             selected?.type === "arrow" ? "Arraste uma das pontas roxas para reposicionar ou conectar a seta. O ponto branco ajusta a curva." :
             selected?.type === "image" ? "Arraste a alça no canto da imagem para redimensionar." :

@@ -1,4 +1,8 @@
 import "./App.css";
+import Objects, { objectName } from "./components/Objects";
+import SaveTime from "./components/Toolbar/SaveTime";
+import ClassTools from "./components/ClassTools";
+import { transformTarget, duplicateShapes, expandSelection } from "./utils/connectors";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import type { Layer } from "konva/lib/Layer";
@@ -85,6 +89,8 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
   const editor = useRef<HTMLElement>(null);
   const boardArea = useRef<HTMLDivElement>(null);
   const drawingLayer = useRef<Layer>(null);
+  const objects = useRef<HTMLDialogElement>(null);
+  const [showObjects, setShowObjects] = useState(false);
   const exportDialog = useRef<HTMLDialogElement>(null);
   const [exportingPng, setExportingPng] = useState(false);
   const [exportError, setExportError] = useState("");
@@ -124,7 +130,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
   const selectedIds = useMemo(() => {
     if (!selection.length) return selection;
     const existing = new Set(board.shapes.map(({ id }) => id));
-    return selection.filter((id) => existing.has(id));
+    return expandSelection(board.shapes, selection.filter((id) => existing.has(id)));
   }, [board.shapes, selection]);
   const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   const selected = tool === "select" && selectedIds.length === 1
@@ -155,7 +161,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
     } else if (groupStyle && patch.color !== undefined) {
       const { color } = patch;
       board.setShapes((shapes) => shapes.map((shape) =>
-        shape.type !== "image" && selectedIdSet.has(shape.id) && shape.color !== color
+        !shape.locked && shape.type !== "image" && selectedIdSet.has(shape.id) && shape.color !== color
           ? { ...shape, color }
           : shape,
       ));
@@ -214,13 +220,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
       const last = previousPaste.current;
       const offset = last?.payload === payload ? last.offset + PASTE_OFFSET : PASTE_OFFSET;
       previousPaste.current = { payload, offset };
-      const copyIds = new Map(data.map(({ id }) => [id, crypto.randomUUID()]));
-      const copies = data.map((shape) => ({
-        ...updateShapeTargets(shape, (id) => copyIds.get(id)),
-        id: copyIds.get(shape.id)!,
-        x: shape.x + offset,
-        y: shape.y + offset,
-      }));
+      const copies = duplicateShapes(data, offset);
       event.preventDefault();
       board.setShapes((shapes) => [...shapes, ...copies]);
       setSelectedIds(copies.map(({ id }) => id));
@@ -240,7 +240,13 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
     setImporting(true);
     try {
       const image = await readBoardImage(file);
-      addShape(image);
+      const layer = drawingLayer.current;
+      const stage = layer?.getStage();
+      if (!stage || !layer) return;
+      const center = layer.getAbsoluteTransform().copy().invert().point({
+        x: stage.width()/2, y: stage.height()/2,
+      });
+      addShape({ ...image, x: center.x - image.width/2, y: center.y - image.height/2 });
       setSelectedIds([image.id]);
       setTool("select");
     } catch (error) {
@@ -251,9 +257,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
   }
 
   function updateShape(id: string, update: (shape: Shape) => Shape) {
-    board.setShapes((shapes) => shapes.map((shape) =>
-      shape.id === id ? update(shape) : shape,
-    ));
+    board.setShapes(shapes => transformTarget(shapes, id, update));
   }
 
   function changeImageSize(id: string, width: number, height: number) {
@@ -292,6 +296,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
 
   function eraseShapes(ids: string[], historyGroup?: symbol) {
     const removed = new Set(ids);
+    for (const shape of board.shapes) if (shape.locked) removed.delete(shape.id);
     board.setShapes((shapes) => shapes.filter((shape) => !removed.has(shape.id)).map((shape) =>
       updateShapeTargets(shape, (id) => removed.has(id) ? undefined : id)), historyGroup);
     setSelectedIds((current) => current.filter((id) => !removed.has(id)));
@@ -302,7 +307,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
     const token = crypto.randomUUID();
     board.setShapes((shapes) => {
       let index = 0;
-      const remaining = shapes.flatMap((shape) => removed.has(shape.id) ? [] :
+      const remaining = shapes.flatMap((shape) => shape.locked ? [shape] : removed.has(shape.id) ? [] :
         eraseStroke(shape, from, to, radius, () => `${token}-${index++}`));
       const remainingIds = new Set(remaining.map(({ id }) => id));
       return remaining.map((shape) => updateShapeTargets(shape, (id) => remainingIds.has(id) ? id : undefined));
@@ -335,6 +340,38 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
     board.setShapes((shapes) => moveConnectedShapes(shapes, ids, delta));
   }
 
+  function duplicate() {
+    const copies = duplicateShapes(board.shapes.filter(s => selectedIdSet.has(s.id) && !s.locked), PASTE_OFFSET);
+    if (!copies.length) return;
+    board.setShapes(current => [...current, ...copies]);
+    setSelectedIds(copies.map(s => s.id));
+    setTool("select");
+  }
+
+  useEffect(() => {
+    if (disabled || tool !== "select" || !selectedIds.length) return;
+    function shortcut(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.altKey || document.querySelector("dialog[open]") ||
+          (event.target instanceof HTMLElement && (event.target.isContentEditable ||
+          event.target.closest("textarea,input,select,summary")))) return;
+      if (event.ctrlKey || event.metaKey) {
+        if (event.key.toLowerCase() !== "d") return;
+        event.preventDefault();
+        duplicate();
+        return;
+      }
+      const step = event.shiftKey ? 10 : 1;
+      const movement: Record<string, Point> = {
+        ArrowUp:{x:0,y:-step}, ArrowDown:{x:0,y:step}, ArrowLeft:{x:-step,y:0}, ArrowRight:{x:step,y:0},
+      };
+      if (!Object.hasOwn(movement,event.key)) return;
+      event.preventDefault();
+      moveShapes(selectedIds, movement[event.key]);
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  });
+
   const saveError = server && board.saveError
     ? board.saveError
     : "Não foi possível salvar as últimas alterações.";
@@ -358,6 +395,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
               {board.dirty ? "Salvando…" : <>Salvo<span className="save-status-location">{server ? " no servidor" : " neste navegador"}</span></>}
             </span>
           )}
+          {!disabled && !board.saveFailed && <SaveTime dirty={board.dirty}/>}
           <details className="board-actions" onKeyDown={(event) => {
             if (event.key !== "Escape") return;
             event.currentTarget.open = false;
@@ -397,7 +435,15 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
                 closeBoardActions(event.currentTarget);
                 exportDialog.current?.showModal();
               }}>Exportar</button>
-              <button type="button" className="delete-board" disabled={board.dirty || importing || replaced || deleteDisabled} onClick={(event) => {
+              <button type="button" disabled={disabled} onClick={event => {
+                closeBoardActions(event.currentTarget);
+                flushSync(() => {
+                  setTool("select");
+                  setShowObjects(true);
+                });
+                objects.current?.showModal();
+              }}>Objetos e camadas</button>
+              <button type="button" className="delete-board" disabled={disabled || board.dirty || importing || deleteDisabled} onClick={(event) => {
                 closeBoardActions(event.currentTarget);
                 onDeleteBoard();
               }}>{deleting ? "Excluindo…" : "Excluir quadro"}</button>
@@ -406,6 +452,11 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
         </div>
       </header>
 
+      {showObjects && <Objects onClose={() => {
+        setShowObjects(false);
+        boardArea.current?.focus({ preventScroll:true });
+      }} dialog={objects} shapes={board.shapes} selected={selectedIdSet} select={setSelectedIds}
+        replace={board.setShapes} update={updateShape} duplicate={duplicate} disabled={disabled}/>}
       <dialog ref={tabNotice} className="board-dialog" aria-labelledby="board-tab-title" aria-describedby="board-tab-message">
         <h2 id="board-tab-title">Quadro aberto em duas abas</h2>
         <p id="board-tab-message">{replaced
@@ -513,7 +564,11 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
             onArrowBend={changeArrowBend}
             onConnectorEnd={changeConnectorEnd}
           />
+          {!disabled && <ClassTools shapes={board.shapes} setShapes={board.setShapes} boardId={boardId}
+            layer={drawingLayer} scale={zoom/100} onZoom={(scale: number) => setZoom(Math.round(scale*100))}
+            onClear={() => setSelectedIds([])}/>}
           <div className="selection-announcement" aria-live="polite">
+            {!disabled && selected && <span className="object-announcement">{objectName(selected)} selecionado</span>}
             {!disabled && tool === "select" && selectedIds.length > 1 && (
               <span className="selection-count">{selectedIds.length} elementos selecionados</span>
             )}

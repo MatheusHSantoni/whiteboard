@@ -4,7 +4,7 @@ import "konva/lib/shapes/Circle.js";
 import "konva/lib/shapes/Line.js";
 import "konva/lib/shapes/Rect.js";
 import type { Text as KonvaText } from "konva/lib/shapes/Text";
-import { useLayoutEffect, useRef, useState } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import { Arrow, Circle, Group, Line, Rect, Text } from "react-konva/lib/ReactKonvaCore.js";
 import {
   DEFAULT_DRAWING_COLOR, DEFAULT_FILL, DEFAULT_FONT_SIZE, DEFAULT_TEXT_WIDTH, FONTS,
@@ -41,7 +41,7 @@ type BoardShapeProps = {
   onChecklistChange?: (id: string, text: string, marks: NonNullable<Extract<Shape, { type: "text" }>["marks"]>) => void;
 };
 
-export default function BoardShape({
+function BoardShape({
   shape: savedShape, selectionMode, showHandles, dark, scale = 1, preview, onImageResize, onResize,
   onTextResize, onArrowBend, onConnectorPreview, onConnectorEnd, onChecklistChange,
 }: BoardShapeProps) {
@@ -89,7 +89,7 @@ export default function BoardShape({
 
   const artwork = (
     <Group
-      id={shape.id}
+      id={shape.id} rotation={shape.rotation}
       name={shape.type === "pencil" || shape.type === "marker" ? "board-shape freehand-stroke" : "board-shape"}
       x={shape.x}
       y={shape.y}
@@ -312,3 +312,8 @@ export default function BoardShape({
     </>
   );
 }
+
+// Somente o texto e os elementos com alças recebem eventos próprios de edição.
+export default memo(BoardShape, (a,b) =>
+  a.shape === b.shape && a.shape.type !== "text" && !a.showHandles && !b.showHandles &&
+  a.selectionMode === b.selectionMode && a.preview === b.preview && a.dark === b.dark && a.scale === b.scale);

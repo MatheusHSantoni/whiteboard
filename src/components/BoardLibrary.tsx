@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Catalog } from "./Catalog";
 import { Editor } from "../Editor";
 import { localLibrary, readBackup, serverLibrary, type BoardSummary } from "../utils/boardLibrary";
 
@@ -62,18 +63,18 @@ export default function BoardLibrary({ server }: { server: boolean }) {
 
   async function deleteBoard() {
     const board = boards.find(({ id }) => id === activeId);
-    if (!board || !window.confirm(`Excluir o quadro “${board.name}”? Essa ação é permanente.`)) return;
+    if (!board || !window.confirm(`Excluir o quadro “${board.name}”? Você poderá restaurá-lo na lixeira.`)) return;
 
     setDeleting(true);
     setDeleteError("");
     try {
-      await library.remove(board.id);
+      await storage.remove();
       const remaining = boards.filter(({ id }) => id !== board.id);
       setCreated(undefined);
       setBoards(remaining);
       setActiveId(remaining[0]?.id ?? "");
-    } catch {
-      setDeleteError("Não foi possível excluir o quadro. Tente novamente.");
+    } catch (failure) {
+      setDeleteError(failure instanceof Error ? failure.message : "Não foi possível excluir o quadro. Tente novamente.");
     } finally {
       setDeleting(false);
     }
@@ -104,6 +105,12 @@ export default function BoardLibrary({ server }: { server: boolean }) {
             Novo<span className="board-new-suffix"> quadro</span>
           </summary>
           <form className="board-library" onSubmit={(event) => void addBoard(event)}>
+            <Catalog library={library} locked={locked || creating || deleting}
+              onRefresh={(items, id) => {
+                setBoards(items);
+                setCreated(undefined);
+                setActiveId(current => id ?? (items.some(item => item.id === current) ? current : items[0]?.id ?? ""));
+              }} />
             <label>Nome <input name="name" required maxLength={100} disabled={creating || deleting} /></label>
             <label>Importar arquivo (opcional) <input name="backup" type="file" accept=".json" disabled={creating || deleting} /></label>
             <button disabled={creating || deleting}>{creating ? "Criando…" : "Criar quadro"}</button>

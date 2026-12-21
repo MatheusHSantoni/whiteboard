@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { align, type Alignment } from "./alignment";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { Layer as KonvaLayer } from "konva/lib/Layer";
 import type { KonvaEventObject } from "konva/lib/Node";
 import { Circle, Group, Layer, Rect, Stage } from "react-konva/lib/ReactKonvaCore.js";
-import { isConnector, moveConnectedShapes, type ConnectorEndpoint } from "../../utils/connectors";
+import { expandSelection, isConnector, moveConnectedShapes, type ConnectorEndpoint } from "../../utils/connectors";
 import { findMarkedText } from "../../utils/markerAttachment";
 import BoardShape from "../Shapes/BoardShape";
 import InlineTextEditor from "./InlineTextEditor";
@@ -118,15 +119,45 @@ export default function Whiteboard({
     return () => { active = false; };
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!container.current) return;
+    const initial = container.current.getBoundingClientRect();
+    setDimensions({width:initial.width,height:initial.height});
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
-      setDimensions({ width, height });
+      setDimensions(old => old.width === width && old.height === height ? old : {width,height});
     });
     observer.observe(container.current);
     return () => observer.disconnect();
   }, []);
+
+  const [alignment, setAlignment] = useState<Alignment>("free");
+  const [guides, setGuides] = useState<Partial<Point>>({});
+  useEffect(() => {
+    function view(e: Event) {
+      const { position, mode } = (e as CustomEvent).detail;
+      if (position) setOffset(position);
+      if (mode) setAlignment(mode);
+    }
+    window.addEventListener("board-view", view);
+    return () => window.removeEventListener("board-view", view);
+  }, []);
+
+  function editText(id?: string) {
+    if (disabled || tool !== "select" || textPosition) return;
+    const shape = shapes.find(item => item.id === selectionTarget(id));
+    if (shape?.type !== "text" || shape.locked) return;
+    onSelect([shape.id]);
+    setTextPosition(shape);
+  }
+
+  function adjusted(point: Point, active: Gesture) {
+    if ("points" in active || active.type === "marquee" || alignment === "free") return point;
+    if (active.type === "move" && point.x === active.start.x && point.y === active.start.y) return point;
+    const snap = align(point, alignment, scale, shapes, active.type === "move" ? active.ids : [], active.start);
+    setGuides(snap.guides);
+    return snap.result;
+  }
 
   function stopPan(pointerId: number) {
     if (panGesture.current?.pointerId !== pointerId) return;
@@ -186,8 +217,10 @@ export default function Whiteboard({
 
   function startGesture(event: KonvaEventObject<PointerEvent>) {
     if (disabled || tool === "hand" || gesture || eraseGesture.current || textPosition || event.evt.button !== 0) return;
-    const start = layer.current?.getRelativePointerPosition();
-    if (!start) return;
+    const pointer = layer.current?.getRelativePointerPosition();
+    if (!pointer) return;
+    const start = alignment === "grid" && ["rectangle","circle","arrow","line","text"].includes(tool)
+      ? align(pointer, alignment, scale, shapes, [], pointer).result : pointer;
 
     if (tool === "text") {
       event.evt.preventDefault();
@@ -218,8 +251,10 @@ export default function Whiteboard({
           : [...selectedIds, shapeId]);
         return;
       } else {
-        const ids = selectedIds.includes(shapeId) ? selectedIds : [shapeId];
-        onSelect(ids);
+        const selection = expandSelection(shapes, selectedIds.includes(shapeId) ? selectedIds : [shapeId]);
+        onSelect(selection);
+        const ids = selection.filter(id => !shapes.find(s => s.id === id)?.locked);
+        if (!ids.length) return;
         setGesture({ ...base, type: "move", ids, clickedId: shapeId });
       }
     } else if (tool === "pencil" || tool === "marker") {
@@ -241,7 +276,8 @@ export default function Whiteboard({
       return;
     }
     if (!gesture || event.evt.pointerId !== gesture.pointerId) return;
-    const current = layer.current?.getRelativePointerPosition();
+    const raw = layer.current?.getRelativePointerPosition();
+    const current = raw && adjusted(raw, gesture);
     if (!current) return;
     const snaps = gesture.type === "line" || gesture.type === "arrow"
       ? connectorSnaps(gesture.start, current) : undefined;
@@ -293,7 +329,9 @@ export default function Whiteboard({
     }
     if (!gesture || event.evt.pointerId !== gesture.pointerId) return;
     setGesture(null);
-    const current = layer.current?.getRelativePointerPosition();
+    const raw = layer.current?.getRelativePointerPosition();
+    const current = raw && adjusted(raw, gesture);
+    setGuides({});
     if (disabled || !current) return;
 
     if (gesture.type === "move") {
@@ -408,16 +446,8 @@ export default function Whiteboard({
       <Stage
         className="board-stage"
         {...dimensions}
-        onDblClick={(event) => {
-          if (disabled || tool !== "select" || textPosition || event.evt.button !== 0) return;
-          const id = selectionTarget(event.target.findAncestor(".board-shape")?.id());
-          const shape = shapes.find((item) => item.id === id);
-          if (shape?.type !== "text") return;
-
-          const { id: textId, x, y, color, font, fontSize, bold, width } = shape;
-          onSelect([textId]);
-          setTextPosition({ id: textId, x, y, color, font, fontSize, bold, width, text: shape.text, marks: shape.marks });
-        }}
+        onDblClick={e => { if (!e.evt.button) editText(e.target.findAncestor(".board-shape")?.id()); }}
+        onDblTap={e => editText(e.target.findAncestor(".board-shape")?.id())}
         onPointerDown={startGesture}
         onPointerMove={updateGesture}
         onPointerUp={finishGesture}
@@ -427,11 +457,11 @@ export default function Whiteboard({
             <BoardShape
               key={`${shape.id}:${shape.type === "text" && shape.font === "caveat" && caveatReady}`}
               shape={shape}
-              onChecklistChange={!disabled && (tool === "select" || tool === "text") ? onTextEdit : undefined}
+              onChecklistChange={!shape.locked && !disabled && (tool === "select" || tool === "text") ? onTextEdit : undefined}
               selectionMode={tool === "select"}
               dark={surface.dark}
               scale={scale}
-              showHandles={selected.size === 1 && selected.has(shape.id)}
+              showHandles={!shape.locked && selected.size === 1 && selected.has(shape.id)}
               onImageResize={onImageResize}
               onResize={onResize}
               onTextResize={onTextResize}
@@ -467,6 +497,8 @@ export default function Whiteboard({
           {marquee && <Rect {...marquee} fill="#583ce025" stroke="#583ce0" strokeScaleEnabled={false} listening={false} />}
         </Layer>
       </Stage>
+      {gesture && guides.x !== undefined && <div style={{position:"absolute",pointerEvents:"none",insetBlock:0,left:offset.x+guides.x*scale,borderLeft:"1px dashed #e44585"}} />}
+      {gesture && guides.y !== undefined && <div style={{position:"absolute",pointerEvents:"none",insetInline:0,top:offset.y+guides.y*scale,borderTop:"1px dashed #e44585"}} />}
       {textPosition && (
         <InlineTextEditor
           initialText={textPosition.text ?? ""}
@@ -474,8 +506,9 @@ export default function Whiteboard({
           dark={surface.dark}
           initialMarks={textPosition.marks ?? []}
           style={{
-            left: offset.x + textPosition.x * scale,
-            top: offset.y + textPosition.y * scale,
+            left: Math.max(4, Math.min(offset.x + textPosition.x * scale, dimensions.width - (textPosition.width ?? DEFAULT_TEXT_WIDTH) * scale - 8)),
+            top: Math.max(4, Math.min(offset.y + textPosition.y * scale, dimensions.height - 90)),
+            maxWidth: (dimensions.width - 12) / scale, maxHeight: (dimensions.height - 12) / scale, overflow: 'auto',
             transform: `scale(${scale})`,
             transformOrigin: "top left",
             color: surface.dark ? "#fff" : textPosition.color,

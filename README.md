@@ -2,6 +2,13 @@
 
 Quadro branco digital local para criar retângulos, círculos, setas e anotações. A versão 0.1 usa React, TypeScript, Vite, React Konva e IndexedDB.
 
+## Recursos da branch de evolução
+
+- **Novo quadro → Biblioteca e lixeira** organiza, duplica e recupera quadros. Até cinco versões anteriores são guardadas no mesmo armazenamento, com intervalo mínimo de um minuto. Exporte também o JSON para manter uma cópia independente.
+- **Ações do quadro → Objetos e camadas** permite buscar, selecionar, ordenar, bloquear, agrupar, recortar imagens e girar elementos em passos de 90°. Use as setas para mover e Ctrl+D para duplicar.
+- **Tools** oferece modelos, régua em unidades do quadro, alinhamento, minimapa, laser, temporizador e PDF. Salve áreas como páginas no navegador atual. O JSON e a sincronização do servidor guardam os desenhos, sem a lista de áreas. Na apresentação, navegue pelas setas e saia com Esc. O PDF contém imagens rasterizadas.
+- Importação limitada a 50 MiB e 100 mil elementos. O servidor exige revisão na exclusão. Para publicação, configure HTTPS e controle por IP no proxy. O limite interno de 20 recusas por minuto usa o endereço da conexão direta, que pode ser compartilhado pelo proxy.
+
 ## Executar
 
 Requer Node.js 24 ou superior.

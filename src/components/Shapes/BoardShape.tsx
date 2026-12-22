@@ -34,6 +34,7 @@ type BoardShapeProps = {
   preview?: boolean;
   onImageResize?: (id: string, width: number, height: number) => void;
   onResize?: (id: string, point: Point) => void;
+  onRotate?: (id: string, degrees: number) => void;
   onTextResize?: (id: string, geometry: TextGeometry) => void;
   onConnectorPreview?: (point: Point | undefined, fixed?: Point) => Point | undefined;
   onConnectorEnd?: (id: string, endpoint: ConnectorEndpoint, point: Point) => void;
@@ -42,10 +43,17 @@ type BoardShapeProps = {
 };
 
 function BoardShape({
-  shape: savedShape, selectionMode, showHandles, dark, scale = 1, preview, onImageResize, onResize,
+  shape: savedShape, selectionMode, showHandles, dark, scale = 1, preview, onImageResize, onResize, onRotate,
   onTextResize, onArrowBend, onConnectorPreview, onConnectorEnd, onChecklistChange,
 }: BoardShapeProps) {
   const [dragSize, setDragSize] = useState<Point>();
+  const [angle, setAngle] = useState<number>();
+  function resizePointFor(point: Point, proportional: boolean) {
+    if (!proportional || savedShape.type !== "rectangle") return point;
+    const { width, height } = savedShape;
+    const ratio = Math.max(5 / Math.min(width,height), (point.x*width + point.y*height)/(width*width+height*height));
+    return { x: width*ratio, y: height*ratio };
+  }
   const [dragText, setDragText] = useState<TextGeometry>();
   const textNode = useRef<KonvaText>(null);
   const textGesture = useRef<TextResizeGesture | null>(null);
@@ -63,7 +71,12 @@ function BoardShape({
     const gesture = textGesture.current;
     if (!gesture || !point) return;
     const { shape, handle, origin, height } = gesture;
-    return resizeText(shape, handle, { x: point.x - origin.x, y: point.y - origin.y }, height);
+    const radians = (shape.rotation ?? 0) * Math.PI / 180;
+    const cos = Math.cos(radians), sin = Math.sin(radians);
+    const dx = point.x-origin.x, dy = point.y-origin.y;
+    const geometry = resizeText(shape, handle, { x:dx*cos+dy*sin, y:dy*cos-dx*sin }, height);
+    const localX = geometry.x-shape.x, localY = geometry.y-shape.y;
+    return { ...geometry, x:shape.x+localX*cos-localY*sin, y:shape.y+localX*sin+localY*cos };
   }
 
   const [dragBend, setDragBend] = useState<Point>();
@@ -89,7 +102,7 @@ function BoardShape({
 
   const artwork = (
     <Group
-      id={shape.id} rotation={shape.rotation}
+      id={shape.id} rotation={angle ?? shape.rotation}
       name={shape.type === "pencil" || shape.type === "marker" ? "board-shape freehand-stroke" : "board-shape"}
       x={shape.x}
       y={shape.y}
@@ -102,6 +115,7 @@ function BoardShape({
       {shape.type === "circle" && (
         <Circle
           radius={shape.radius}
+          dash={shape.dashed ? [9,6] : []}
           fill={shape.noFill ? "transparent" : shape.fillColor ?? DEFAULT_FILL}
           fillEnabled={!shape.noFill || selectionMode}
           stroke={stroke}
@@ -116,6 +130,9 @@ function BoardShape({
           points={curve ? [start.x, start.y, curve.x, curve.y, end.x, end.y] : [start.x, start.y, end.x, end.y]}
           tension={curve ? 0.45 : 0}
           pointerAtEnding={shape.type === "arrow"}
+          pointerAtBeginning={shape.type === "arrow" && shape.arrowStyle === "both"}
+          dash={shape.dashed ? [10,7] : []}
+          fillEnabled={shape.arrowStyle !== "open"}
           stroke={stroke}
           fill={stroke}
           strokeWidth={3}
@@ -181,7 +198,7 @@ function BoardShape({
           onPointerDown={(event) => { event.cancelBubble = true; }}
           onDragMove={(event) => {
             if (isLine) previewEndpoint("end", event.target.position(), { x: 0, y: 0 });
-            else setDragSize(event.target.position());
+            else setDragSize(resizePointFor(event.target.position(), !!event.evt.shiftKey));
           }}
           onDragEnd={(event) => {
             const point = event.target.position();
@@ -191,7 +208,7 @@ function BoardShape({
               event.target.position({ x: savedShape.dx, y: savedShape.dy });
               onConnectorEnd?.(savedShape.id, "end", { x: savedShape.x + point.x, y: savedShape.y + point.y });
             } else {
-              onResize?.(shape.id, point);
+              onResize?.(shape.id, resizePointFor(point, !!event.evt.shiftKey));
             }
           }}
         />
@@ -251,8 +268,29 @@ function BoardShape({
   return (
     <>
       {artwork}
+      {showHandles && onRotate && !isLine && (
+        <Group x={shape.x} y={shape.y} rotation={angle ?? shape.rotation}>
+          <Line points={[0,0,0,-30/scale]} stroke={selectionColor} strokeWidth={1/scale} listening={false} />
+          <Circle name="rotate-handle" x={0} y={-30/scale} radius={6/scale} hitStrokeWidth={12/scale}
+            stroke={selectionColor} strokeWidth={2/scale} fill="#fff" draggable
+            onPointerDown={event => { event.cancelBubble=true; }}
+            onDragMove={event => {
+              const pointer = event.target.getLayer()?.getRelativePointerPosition();
+              if (!pointer) return;
+              const raw = Math.atan2(pointer.y-shape.y,pointer.x-shape.x)*180/Math.PI+90;
+              setAngle(((event.evt.shiftKey ? Math.round(raw/15)*15 : Math.round(raw)) + 360)%360);
+              event.target.position({x:0, y:-30/scale});
+            }}
+            onDragEnd={event => {
+              event.target.position({x:0,y:-30/scale});
+              if (angle !== undefined && event.evt.type !== "touchcancel") onRotate(shape.id,angle);
+              setAngle(undefined);
+            }}
+          />
+        </Group>
+      )}
       {showHandles && onTextResize && savedShape.type === "text" && shape.type === "text" && textHeight > 0 && (
-        <Group x={shape.x} y={shape.y}>
+        <Group x={shape.x} y={shape.y} rotation={angle ?? shape.rotation}>
           {textHandles.map((handle) => {
             const side = handle === "left" || handle === "right";
             const width = (side ? 8 : 10) / scale;

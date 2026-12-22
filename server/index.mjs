@@ -63,7 +63,7 @@ const update = db.prepare(
 const hash = (value) => createHash("sha256").update(value).digest();
 const authorization = hash("Basic " + Buffer.from(WHITEBOARD_USER + ":" + WHITEBOARD_PASSWORD).toString("base64"));
 const mime = {
-  ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml",
+  ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".svg": "image/svg+xml",
   ".png": "image/png", ".ico": "image/x-icon", ".webp": "image/webp",
   ".ttf": "font/ttf",
 };
@@ -137,13 +137,17 @@ async function api(request, response, path) {
         } else if (data?.restore === true) {
           db.prepare("UPDATE catalog SET trashed=0 WHERE id=?").run(id);
         } else {
-          if (typeof data?.name !== "string" || !data.name.trim() || data.name.length>100 ||
-              typeof data.folder !== "string" || data.folder.length>60 || typeof data.favorite !== "boolean") {
+          const { name, folder, favorite } = data ?? {};
+          if ((name === undefined && folder === undefined && favorite === undefined) ||
+              (name !== undefined && (typeof name !== "string" || !name.trim() || name.length > 100)) ||
+              (folder !== undefined && (typeof folder !== "string" || folder.length > 60)) ||
+              (favorite !== undefined && typeof favorite !== "boolean")) {
             db.exec("ROLLBACK");
             return json(response, 400, {});
           }
-          db.prepare("UPDATE boards SET name=? WHERE id=?").run(data.name.trim(),id);
-          db.prepare("UPDATE catalog SET folder=?,favorite=? WHERE id=?").run(data.folder,Number(data.favorite),id);
+          if (name !== undefined) db.prepare("UPDATE boards SET name=? WHERE id=?").run(name.trim(),id);
+          if (folder !== undefined) db.prepare("UPDATE catalog SET folder=? WHERE id=?").run(folder,id);
+          if (favorite !== undefined) db.prepare("UPDATE catalog SET favorite=? WHERE id=?").run(Number(favorite),id);
         }
         db.exec("COMMIT");
       } catch (error) {

@@ -27,6 +27,8 @@ const MIN_FONT_SIZE = 8;
 const MAX_FONT_SIZE = 192;
 
 export type ElementStyle = {
+  dashed?: boolean;
+  arrowStyle?: "end" | "both" | "open";
   color?: string;
   fillColor?: string;
   noFill?: boolean;
@@ -37,7 +39,7 @@ export type ElementStyle = {
 
 export type TextMark = { index: number; color?: string; highlight?: string; bold?: boolean };
 
-type PositionedShape = Point & ElementStyle & { id: string; rotation?: number; groupId?: string; locked?: boolean };
+type PositionedShape = Point & ElementStyle & { id: string; rotation?: number; groupId?: string; noteId?: string; locked?: boolean };
 
 export type Connector = PositionedShape & {
   type: "arrow" | "line";
@@ -50,7 +52,7 @@ export type Connector = PositionedShape & {
 
 export type Shape = Connector | (PositionedShape & (
   | { type: "square"; size: number }
-  | { type: "rectangle"; width: number; height: number; diamond?: boolean }
+  | { type: "rectangle"; width: number; height: number; diamond?: boolean; sticky?: "placeholder" | "written" }
   | { type: "circle"; radius: number }
   | { type: "image"; src: string; width: number; height: number }
   | { type: "text"; text: string; marks?: TextMark[]; width?: number }
@@ -146,6 +148,10 @@ export function isShape(value: unknown): value is Shape {
       !Number.isFinite(shape.x) || !Number.isFinite(shape.y)) return false;
 
   if (shape.rotation !== undefined && !Number.isFinite(shape.rotation)) return false;
+  if (shape.dashed !== undefined && typeof shape.dashed !== "boolean") return false;
+  if (shape.arrowStyle !== undefined && !["end", "both", "open"].some(value => value === shape.arrowStyle)) return false;
+  if (shape.noteId !== undefined && (typeof shape.noteId !== "string" || !shape.noteId.trim() || shape.noteId.length > 256 ||
+      (shape.type !== "text" && shape.type !== "rectangle"))) return false;
   if (shape.color !== undefined &&
       (typeof shape.color !== "string" || !/^#[\da-f]{6}$/i.test(shape.color))) return false;
 
@@ -159,6 +165,8 @@ export function isShape(value: unknown): value is Shape {
   if (shape.groupId !== undefined && (typeof shape.groupId !== "string" ||
       !shape.groupId.trim() || shape.groupId.length > 256)) return false;
   if (shape.diamond !== undefined && (shape.type !== "rectangle" || typeof shape.diamond !== "boolean")) return false;
+  if (shape.sticky !== undefined && (shape.type !== "rectangle" ||
+      (shape.sticky !== "placeholder" && shape.sticky !== "written"))) return false;
   if (shape.fontSize !== undefined &&
       (typeof shape.fontSize !== "number" || !Number.isInteger(shape.fontSize) ||
         shape.fontSize < MIN_FONT_SIZE || shape.fontSize > MAX_FONT_SIZE)) return false;

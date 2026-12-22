@@ -127,12 +127,15 @@ function rotate(point: Point, degrees: number) {
 export function duplicateShapes(shapes: Shape[], offset: number): Shape[] {
   const ids = new Map(shapes.map(shape => [shape.id, crypto.randomUUID()]));
   const groups = new Map<string,string>();
+  const notes = new Map<string,string>();
   return shapes.map(shape => {
     if (shape.groupId && !groups.has(shape.groupId)) groups.set(shape.groupId, crypto.randomUUID());
+    if (shape.noteId && !notes.has(shape.noteId)) notes.set(shape.noteId, crypto.randomUUID());
     return {
       ...updateShapeTargets(shape, id => ids.get(id)),
       id: ids.get(shape.id)!,
       groupId: shape.groupId && groups.get(shape.groupId),
+      ...(shape.noteId && { noteId: notes.get(shape.noteId) }),
       x: shape.x + offset,
       y: shape.y + offset,
     };

@@ -23,6 +23,7 @@ function openDatabase(): Promise<IDBDatabase> {
 async function withBoardStore<T>(
   mode: IDBTransactionMode,
   operation: (store: IDBObjectStore) => IDBRequest<T>,
+  notify = true,
 ): Promise<T> {
   const database = await openDatabase();
   try {
@@ -32,7 +33,13 @@ async function withBoardStore<T>(
       // A requisição pode terminar antes de a transação confirmar todas as operações.
       transaction.oncomplete = () => {
         resolve(request.result);
-        if (mode === "readwrite" && typeof window !== "undefined") window.dispatchEvent(new Event("whiteboard-saved"));
+        if (notify && mode === "readwrite" && typeof window !== "undefined") {
+          window.dispatchEvent(new Event("whiteboard-saved"));
+          try {
+            // O evento storage é entregue somente às outras abas.
+            localStorage.setItem("whiteboard:last-write", crypto.randomUUID());
+          } catch { /* A gravação local já foi confirmada. */ }
+        }
       };
       transaction.onabort = () => reject(transaction.error ?? new DOMException("A transação foi cancelada.", "AbortError"));
     });
@@ -43,7 +50,10 @@ async function withBoardStore<T>(
 
 export async function loadBoard(id = BOARD_KEY): Promise<Shape[]> {
   const value: unknown = await withBoardStore("readonly", (store) => store.get(id));
-  if (value === undefined) return [];
+  if (value === undefined) {
+    if (id.startsWith("copy:")) throw new Error("A versão expirou. Reabra a biblioteca.");
+    return [];
+  }
 
   if (!isShapeList(value)) {
     throw new Error("O quadro salvo contém dados inválidos.");
@@ -265,6 +275,24 @@ export const versions = (id: string): Promise<Snapshot[]> =>
 
 export const restoreLocalBoard = (id: string) => recoverBoard(id);
 
-export function updateLocalBoard(board: BoardSummary) {
-  return changeBoard(board.id, (store) => store.put(board, SUMMARY_PREFIX + board.id));
+const backupKeys = IDBKeyRange.bound("backup:", "backup:\uffff");
+export async function archiveBackup(blob: Blob) {
+  return withBoardStore("readwrite", store => {
+    store.put(blob, "backup:" + Date.now());
+    const keys = store.getAllKeys(backupKeys);
+    keys.onsuccess = () => {
+      for (const key of keys.result.slice(0, -3)) store.delete(key);
+    };
+    return keys;
+  }, false);
+}
+
+export const backupDates = () => withBoardStore("readonly", store => store.getAllKeys(backupKeys))
+  .then(keys => keys.reverse().map(key => Number(String(key).slice(7))));
+export const loadBackup = (time: number) =>
+  withBoardStore<Blob | undefined>("readonly", store => store.get("backup:" + time));
+export const clearBackups = () => withBoardStore("readwrite", store => store.delete(backupKeys), false);
+
+export function updateLocalBoard(id: string, changes: Partial<Omit<BoardSummary, "id">>) {
+  return changeBoard(id, (store, board) => store.put({ ...board, ...changes }, SUMMARY_PREFIX + id));
 }

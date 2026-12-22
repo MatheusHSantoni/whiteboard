@@ -1,5 +1,7 @@
 import { align, type Alignment } from "./alignment";
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { recognizeStroke } from "./recognizeStroke";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { fitNote, noteHeight, stickyNotes, type StickyNote } from "../../utils/stickyNotes";
 import type { Layer as KonvaLayer } from "konva/lib/Layer";
 import type { KonvaEventObject } from "konva/lib/Node";
 import { Circle, Group, Layer, Rect, Stage } from "react-konva/lib/ReactKonvaCore.js";
@@ -50,6 +52,7 @@ function getEraserCursor(radius: number) {
 }
 
 type EraseGesture = {
+  pending: boolean;
   historyGroup: symbol;
   pointerId: number;
   previous: Point;
@@ -64,6 +67,13 @@ type PanGesture = {
 };
 
 type WhiteboardProps = {
+  loading: boolean;
+  onDraftChange: (active: boolean) => void;
+  onZoom: (factor: number) => void;
+  onRotate: (id: string, degrees: number) => void;
+  eraseWhole: boolean;
+  recognizeShapes: boolean;
+  penOnly: boolean;
   viewKey: string;
   exportingPng: boolean;
   layer: RefObject<KonvaLayer | null>;
@@ -99,6 +109,7 @@ function selectionBounds(start: Point, end: Point) {
 }
 
 export default function Whiteboard({
+  loading, onDraftChange, onZoom, onRotate, eraseWhole, recognizeShapes, penOnly,
   viewKey, exportingPng, onAddMany,
   layer, tool, drawingStyle, strokeWidth, scale, surface, showGrid, onErase, selectedIds, onSelect, shapes, disabled, onAdd, onTextEdit, onMove, onImageResize, onResize, onTextResize, onArrowBend, onConnectorEnd,
 }: WhiteboardProps) {
@@ -117,14 +128,68 @@ export default function Whiteboard({
     try { localStorage.setItem(offsetKey, JSON.stringify(offset)); } catch { /* Optional view preference. */ }
   }, [offset, offsetKey, panning, disabled]);
   const panGesture = useRef<PanGesture | null>(null);
+  const pen = useRef<number | null>(null);
+  const touches = useRef(new Map<number, Point>());
+  const pinch = useRef<{distance:number; anchor:Point; scale:number} | null>(null);
+  function touchPair() {
+    const [a,b] = touches.current.values();
+    if (!a || !b) return;
+    return { distance: Math.max(1, Math.hypot(a.x-b.x,a.y-b.y)), x:(a.x+b.x)/2, y:(a.y+b.y)/2 };
+  }
+  function releasePointer(id:number) {
+    if (pen.current === id) pen.current = null;
+    if (touches.current.delete(id) && touches.current.size < 2) pinch.current = null;
+  }
   const eraseGesture = useRef<EraseGesture | null>(null);
+  const touchText = useRef<{ pointerId: number; start: Point; hit?: string } | null>(null);
   const eraserRadius = (tool === "erase" ? strokeWidth ?? 16 : 16) / 2;
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
   const [endpointSnap, setEndpointSnap] = useState<ConnectorSnap>();
   const [caveatReady, setCaveatReady] = useState(false);
   const [gesture, setGesture] = useState<Gesture | null>(null);
   const [pendingNote, setPendingNote] = useState<Extract<Shape, { type: "rectangle" }> | null>(null);
-  const [textPosition, setTextPosition] = useState<(Point & ElementStyle & { id?: string; text?: string; marks?: TextMark[]; width?: number }) | null>(null);
+  const notes = useMemo(() => stickyNotes(shapes), [shapes]);
+  const [draftHeight, setDraftHeight] = useState(0);
+  const [textPosition, setTextPosition] = useState<(Point & ElementStyle & { id?: string; text?: string; marks?: TextMark[]; width?: number; rotation?: number }) | null>(null);
+  const draftKey = viewKey + ":draft";
+  const [recovered, setRecovered] = useState<{text: string; marks: TextMark[]; bold?: boolean}>();
+  const checked = useRef(false);
+  useLayoutEffect(() => {
+    if (loading || disabled || checked.current) return;
+    checked.current = true;
+    try {
+      const draft = JSON.parse(sessionStorage.getItem(draftKey) ?? "null");
+      if (!draft || !Number.isFinite(draft.position?.x) || !Number.isFinite(draft.position?.y) ||
+          typeof draft.text !== "string" || !Array.isArray(draft.marks)) return;
+      if (draft.position.id && !shapes.some(item => item.id === draft.position.id &&
+          item.type === "text" && !item.locked && item.text === draft.original)) return;
+      setPendingNote(draft.paper);
+      setTextPosition(draft.position);
+      setRecovered(draft);
+    } catch { /* O armazenamento da sessão pode estar indisponível. */ }
+  }, [draftKey, loading, disabled, shapes]);
+  const saveDraft = useCallback((text: string, marks: TextMark[], bold?: boolean) => {
+    if (!textPosition || disabled) return;
+    onDraftChange(true);
+    try {
+      const item = textPosition.id && shapes.find(shape => shape.id === textPosition.id);
+      const original = item && item.type === "text" ? item.text : undefined;
+      sessionStorage.setItem(draftKey, JSON.stringify({
+        text, marks, bold, original, position: textPosition, paper: pendingNote,
+      }));
+    } catch { /* A proteção de edição entre abas permanece ativa. */ }
+  }, [draftKey, textPosition, pendingNote, disabled, onDraftChange, shapes]);
+
+  function closeEditor() {
+    setPendingNote(null);
+    setTextPosition(null);
+    setDraftHeight(0);
+    setRecovered(undefined);
+    onDraftChange(false);
+    if (!disabled) {
+      try { sessionStorage.removeItem(draftKey); } catch { /* Armazenamento opcional. */ }
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -160,9 +225,18 @@ export default function Whiteboard({
     return () => window.removeEventListener("board-view", view);
   }, []);
 
+  function editNote(note: StickyNote) {
+    if (note.paper.locked || note.label.locked) return;
+    if (expandSelection(shapes, [note.paper.id]).length > 2) return;
+    onSelect([note.paper.id, note.label.id]);
+    setTextPosition(note.placeholder ? { ...note.label, text: note.label.text === "☐" ? "☐ " : "", marks: [] } : note.label);
+  }
+
   function editText(id?: string) {
     if (disabled || tool !== "select" || textPosition) return;
     const target = selectionTarget(id);
+    const note = target && notes.get(target);
+    if (note) return editNote(note);
     const shape = shapes.find(item => item.id === target);
     if (shape?.type !== "text" || shape.locked) return;
     onSelect(expandSelection(shapes, [shape.id]));
@@ -192,7 +266,9 @@ export default function Whiteboard({
     const { previous, erased } = active;
     const dx = point.x - previous.x;
     const dy = point.y - previous.y;
-    if (!dx && !dy && event.evt.type !== "pointerdown") return;
+    if (active.pending && event.evt.type === "pointermove" && Math.hypot(dx,dy) < 5) return;
+    if (!active.pending && !dx && !dy && event.evt.type !== "pointerdown") return;
+    active.pending = false;
     if (active.refreshHitCanvas) {
       // O canvas de interação pode conservar pixels de elementos removidos até o próximo quadro.
       canvasLayer.drawHit();
@@ -206,7 +282,7 @@ export default function Whiteboard({
         y: previous.y + dy * index / steps,
       });
       const group = node?.findAncestor(".board-shape");
-      const id = group?.hasName("freehand-stroke") ? undefined : group?.id();
+      const id = !eraseWhole && group?.hasName("freehand-stroke") ? undefined : group?.id();
       if (id && !erased.has(id)) {
         erased.add(id);
         hits.push(id);
@@ -233,6 +309,17 @@ export default function Whiteboard({
     return id;
   }
 
+  function beginText(start: Point, hit?: string) {
+    const note = hit && notes.get(hit);
+    if (note) return editNote(note);
+    if (tool === "sticky") {
+      const groupId = crypto.randomUUID();
+      setPendingNote({ id: crypto.randomUUID(), groupId, type: "rectangle", ...start, width: 220, height: 180,
+        fillColor: surface.dark ? "#624c13" : "#fff2a6", color: "#d7b648" });
+      setTextPosition({ x: start.x + 12, y: start.y + 12, width: 196, font: "caveat", fontSize: 24, color: drawingStyle?.color });
+    } else if (tool === "text") setTextPosition({ ...start, ...drawingStyle });
+  }
+
   function startGesture(event: KonvaEventObject<PointerEvent>) {
     if (disabled || tool === "hand" || gesture || eraseGesture.current || textPosition || event.evt.button !== 0) return;
     const pointer = layer.current?.getRelativePointerPosition();
@@ -240,20 +327,13 @@ export default function Whiteboard({
     const start = alignment === "grid" && ["rectangle","diamond","sticky","circle","arrow","line","text"].includes(tool)
       ? align(pointer, alignment, scale, shapes, [], pointer).result : pointer;
 
-    if (tool === "sticky") {
+    const hit = tool === "select" || tool === "text" || tool === "sticky"
+      ? selectionTarget(event.target.findAncestor(".board-shape")?.id()) : undefined;
+    if (tool === "text" || tool === "sticky") {
       event.evt.preventDefault();
-      const groupId = crypto.randomUUID();
-      const x = start.x + 12;
-      const y = start.y + 12;
-      setPendingNote({ id: crypto.randomUUID(), groupId, type: "rectangle", ...start, width: 220, height: 180,
-        fillColor: surface.dark ? "#624c13" : "#fff2a6", color: "#d7b648" });
-      setTextPosition({ x, y, width: 196, font: "caveat", fontSize: 24, color: drawingStyle?.color });
-      return;
-    }
-
-    if (tool === "text") {
-      event.evt.preventDefault();
-      setTextPosition({ ...start, ...drawingStyle });
+      if (event.evt.pointerType === "touch") {
+        touchText.current = { pointerId:event.evt.pointerId, start, hit };
+      } else beginText(start, hit);
       return;
     }
 
@@ -261,16 +341,17 @@ export default function Whiteboard({
       const point = layer.current?.getStage()?.getPointerPosition();
       if (!point) return;
       const { pointerId, target } = event.evt;
-      eraseGesture.current = { historyGroup: Symbol(), pointerId, previous: point, erased: new Set(), refreshHitCanvas: false };
+      const pending = event.evt.pointerType === "touch";
+      eraseGesture.current = { pending, historyGroup: Symbol(), pointerId, previous: point, erased: new Set(), refreshHitCanvas: false };
       if (target instanceof Element) target.setPointerCapture(pointerId);
-      eraseAlong(event);
+      if (!pending) eraseAlong(event);
       return;
     }
 
     const pointerId = event.evt.pointerId;
     const base = { pointerId, start, current: start };
     if (tool === "select") {
-      const shapeId = selectionTarget(event.target.findAncestor(".board-shape")?.id());
+      const shapeId = hit;
       if (!shapeId) {
         onSelect([]);
         setGesture({ ...base, type: "marquee" });
@@ -311,10 +392,17 @@ export default function Whiteboard({
     if (!current) return;
     const snaps = gesture.type === "line" || gesture.type === "arrow"
       ? connectorSnaps(gesture.start, current) : undefined;
+    const samples = event.evt.pointerType === "pen" && "points" in gesture
+      ? event.evt.getCoalescedEvents?.().map(sample => ({
+        x: current.x + (sample.clientX - event.evt.clientX) / scale,
+        y: current.y + (sample.clientY - event.evt.clientY) / scale,
+      })) : undefined;
     setGesture((active) => {
       if (!active || active.pointerId !== event.evt.pointerId) return active;
       if (!("points" in active)) return { ...active, current, snaps };
-      const points = addStrokePoint(active, current);
+      let points = active.points;
+      for (const point of samples ?? []) points = addStrokePoint({ ...active, points }, point);
+      points = addStrokePoint({ ...active, points }, current);
       return points === active.points ? active : { ...active, points, current };
     });
   }
@@ -365,6 +453,11 @@ export default function Whiteboard({
     if (disabled || !current) return;
 
     if (gesture.type === "move") {
+      const note = notes.get(gesture.clickedId);
+      if (note && raw && Math.hypot(raw.x - gesture.start.x, raw.y - gesture.start.y) * scale <= 4) {
+        editNote(note);
+        return;
+      }
       const delta = { x: current.x - gesture.start.x, y: current.y - gesture.start.y };
       if (delta.x || delta.y) onMove(gesture.ids, delta);
       else onSelect(expandSelection(shapes, [gesture.clickedId]));
@@ -389,7 +482,8 @@ export default function Whiteboard({
       const stroke = makeStroke(gesture, crypto.randomUUID(), addStrokePoint(gesture, current));
       const canvasLayer = layer.current;
       const textTarget = stroke.type === "marker" && canvasLayer ? findMarkedText(canvasLayer, stroke) : undefined;
-      onAdd(textTarget && stroke.type === "marker" ? { ...stroke, textTarget } : stroke);
+      onAdd(textTarget && stroke.type === "marker" ? { ...stroke, textTarget }
+        : recognizeShapes ? recognizeStroke(stroke) : stroke);
       return;
     }
 
@@ -424,6 +518,13 @@ export default function Whiteboard({
   const marquee = gesture?.type === "marquee" ? selectionBounds(gesture.start, gesture.current) : null;
   const selected = new Set(!disabled && tool === "select" ? selectedIds : []);
   const viewport = viewportBounds(offset, scale, dimensions);
+  const paper = pendingNote ?? (textPosition?.id ? notes.get(textPosition.id)?.paper : undefined);
+  const draft = paper && textPosition ? { ...paper,
+    height: draftHeight ? noteHeight(paper, textPosition.y, draftHeight) : paper.height,
+  } : undefined;
+  const editorDark = paper ? paper.fillColor === "#624c13" : surface.dark;
+  const editorTop = textPosition
+    ? Math.max(4, Math.min(offset.y + textPosition.y * scale, dimensions.height - 90)) : 0;
   const visibleShapes = displayedShapes.filter((shape) => shape.id !== textPosition?.id &&
     (exportingPng || selected.has(shape.id) || inViewport(shape, viewport)));
 
@@ -442,6 +543,33 @@ export default function Whiteboard({
         backgroundPosition: `${offset.x}px ${offset.y}px`,
       }}
       onPointerDownCapture={(event) => {
+        if (disabled || textPosition) return;
+        if (event.pointerType === "pen") pen.current = event.pointerId;
+        if (event.pointerType === "touch") {
+          if (pen.current !== null || event.width > 48 || event.height > 48) {
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+          }
+          const bounds = event.currentTarget.getBoundingClientRect();
+          touches.current.set(event.pointerId, {x:event.clientX-bounds.left, y:event.clientY-bounds.top});
+          const pair = touchPair();
+          if (pair || (penOnly && tool !== "hand")) {
+            event.preventDefault();
+            event.stopPropagation();
+            event.currentTarget.setPointerCapture(event.pointerId);
+            if (pair) {
+              pinch.current = { distance:pair.distance, scale, anchor:{x:(pair.x-offset.x)/scale, y:(pair.y-offset.y)/scale} };
+              setGesture(null);
+              setGuides({});
+              panGesture.current = null;
+              touchText.current = null;
+              eraseGesture.current = null;
+              setPanning(false);
+            }
+            return;
+          }
+        }
         if (disabled || gesture || eraseGesture.current || panGesture.current || event.button !== 0) return;
         if (tool !== "hand" && !event.ctrlKey) return;
         if (event.target instanceof Element && event.target.closest(".inline-text-editor")) return;
@@ -455,6 +583,29 @@ export default function Whiteboard({
         };
         event.currentTarget.setPointerCapture(event.pointerId);
         setPanning(true);
+      }}
+      onPointerMoveCapture={(event) => {
+        if (!touches.current.has(event.pointerId)) return;
+        const bounds = event.currentTarget.getBoundingClientRect();
+        touches.current.set(event.pointerId, {x:event.clientX-bounds.left,y:event.clientY-bounds.top});
+        const start = pinch.current, pair = touchPair();
+        if (!start || !pair) return;
+        event.stopPropagation();
+        const zoom = Math.max(.01,Math.min(5,Math.round(100*start.scale*pair.distance/start.distance)/100));
+        onZoom(zoom);
+        setOffset({x:pair.x-start.anchor.x*zoom, y:pair.y-start.anchor.y*zoom});
+      }}
+      onPointerUpCapture={event => {
+        releasePointer(event.pointerId);
+        const pending = touchText.current;
+        if (pending?.pointerId === event.pointerId) {
+          touchText.current = null;
+          if (!disabled && !textPosition) beginText(pending.start,pending.hit);
+        }
+      }}
+      onPointerCancelCapture={event => {
+        releasePointer(event.pointerId);
+        if (touchText.current?.pointerId === event.pointerId) touchText.current = null;
       }}
       onPointerMove={(event) => {
         const pan = panGesture.current;
@@ -492,14 +643,16 @@ export default function Whiteboard({
           {visibleShapes.map((shape) => (
             <BoardShape
               key={`${shape.id}:${shape.type === "text" && shape.font === "caveat" && caveatReady}`}
-              shape={shape}
+              shape={draft?.id === shape.id ? draft : shape}
               onChecklistChange={!shape.locked && !disabled && (tool === "select" || tool === "text") ? onTextEdit : undefined}
               selectionMode={tool === "select"}
-              dark={surface.dark}
+              dark={shape.type === "text" && notes.has(shape.id)
+                ? notes.get(shape.id)?.paper.fillColor === "#624c13" : surface.dark}
               scale={scale}
               showHandles={!shape.locked && selected.size === 1 && selected.has(shape.id)}
               onImageResize={onImageResize}
               onResize={onResize}
+              onRotate={onRotate}
               onTextResize={onTextResize}
               onArrowBend={onArrowBend}
               onConnectorPreview={(point, fixed) => {
@@ -515,7 +668,7 @@ export default function Whiteboard({
               }}
             />
           ))}
-          {pendingNote && !exportingPng && <BoardShape shape={pendingNote} preview />}
+          {pendingNote && draft && !exportingPng && <BoardShape shape={draft} preview />}
           {preview && <BoardShape shape={preview.type === "rectangle" && drawing?.type === "rectangle" && drawing.diamond
             ? { ...preview, ...drawing.style, diamond: true } : { ...preview, ...drawing?.style }} preview />}
           {snapHighlights.map(({ target, bounds, point }, index) => target && bounds && (
@@ -539,24 +692,27 @@ export default function Whiteboard({
       {gesture && guides.y !== undefined && <div style={{position:"absolute",pointerEvents:"none",insetInline:0,top:offset.y+guides.y*scale,borderTop:"1px dashed #e44585"}} />}
       {textPosition && (
         <InlineTextEditor
-          initialText={textPosition.text ?? ""}
-          initialBold={textPosition.bold}
-          dark={surface.dark}
-          initialMarks={textPosition.marks ?? []}
+          initialText={recovered?.text ?? textPosition.text ?? ""}
+          initialBold={recovered?.bold ?? textPosition.bold}
+          onDraft={saveDraft}
+          dark={editorDark}
+          onNoteHeight={paper ? setDraftHeight : undefined}
+          initialMarks={recovered?.marks ?? textPosition.marks ?? []}
           style={{
             left: Math.max(4, Math.min(offset.x + textPosition.x * scale, dimensions.width - (textPosition.width ?? DEFAULT_TEXT_WIDTH) * scale - 8)),
-            top: Math.max(4, Math.min(offset.y + textPosition.y * scale, dimensions.height - 90)),
-            maxWidth: (dimensions.width - 12) / scale, maxHeight: (dimensions.height - 12) / scale, overflow: 'auto',
-            transform: `scale(${scale})`,
+            top: editorTop,
+            maxWidth: (dimensions.width - 12) / scale,
+            maxHeight: (paper ? Math.max(64, dimensions.height - editorTop - 76) : dimensions.height - 12) / scale,
+            overflow: "auto",
+            transform: `scale(${scale}) rotate(${textPosition.rotation ?? 0}deg)`,
             transformOrigin: "top left",
-            color: surface.dark ? "#fff" : textPosition.color,
+            color: editorDark ? "#fff" : textPosition.color,
             fontFamily: FONTS[textPosition.font ?? "system"].stack,
             fontSize: textPosition.fontSize ?? DEFAULT_FONT_SIZE,
             width: textPosition.width ?? DEFAULT_TEXT_WIDTH,
           }}
           onCommit={(text, marks, bold) => {
-            setTextPosition(null);
-            setPendingNote(null);
+            closeEditor();
             if (disabled) return;
             const { id, text: initialText, marks: initialMarks, bold: initialBold, ...position } = textPosition;
             if (id) {
@@ -567,12 +723,11 @@ export default function Whiteboard({
             } else if (text) {
               const item: Shape = { id: crypto.randomUUID(), type: "text", ...position, text, marks, bold };
               if (pendingNote) {
-                const height = Math.ceil((container.current?.querySelector(".inline-text-editor")?.getBoundingClientRect().height ?? 0) / scale);
-                onAddMany([{ ...pendingNote, height: Math.max(180, height + 24) }, { ...item, groupId: pendingNote.groupId }]);
+                onAddMany([fitNote(pendingNote, item), { ...item, groupId: pendingNote.groupId }]);
               } else onAdd(item);
             }
           }}
-          onCancel={() => { setPendingNote(null); setTextPosition(null); }}
+          onCancel={closeEditor}
         />
       )}
     </section>

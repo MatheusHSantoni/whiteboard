@@ -21,6 +21,7 @@ export default function Rectangle({ shape, stroke, selectionMode }: RectanglePro
         fillEnabled={!shape.noFill || selectionMode}
         stroke={stroke}
         strokeWidth={2}
+        dash={shape.dashed ? [9,6] : []}
       />
     );
   }
@@ -33,6 +34,7 @@ export default function Rectangle({ shape, stroke, selectionMode }: RectanglePro
       fillEnabled={!shape.noFill || selectionMode}
       stroke={stroke}
       strokeWidth={2}
+      dash={shape.dashed ? [9,6] : []}
     />
   );
 }

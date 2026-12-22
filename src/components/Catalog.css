@@ -17,3 +17,7 @@
 .wb-catalog article :is(strong,small,svg) { width:100%; }
 .wb-catalog small { color:var(--editor-muted,#565777); padding-bottom:6px; }
 .wb-catalog svg { background:#faf9f5; height:120px; border-radius:6px; }
+.wb-catalog .version-list { width:100%; display:grid; gap:6px; }
+.wb-catalog .version-list summary { padding:10px 0; cursor:pointer; font-size:14px; }
+.wb-catalog .version-list details { border-top:1px solid var(--editor-border,#ddd); }
+.wb-catalog .version-list svg { margin-bottom:6px; }

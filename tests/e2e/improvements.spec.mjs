@@ -1,0 +1,42 @@
+import { test, expect } from "@playwright/test";
+
+test("importa o PDF exportado e permite desfazer e refazer após fechar Tools", async ({ page }) => {
+  await page.goto("/");
+  const tools = page.getByRole("button", { name: "Tools", exact: true });
+  const panel = page.getByRole("region", { name: "Tools" });
+  const pages = panel.locator("summary").filter({ hasText: "Páginas" });
+  await tools.click();
+  await panel.getByText("Nota adesiva", { exact: true }).click();
+  await tools.click();
+  const download = page.waitForEvent("download");
+  await panel.getByText("PDF do quadro", { exact: true }).click();
+  await page.getByLabel("Arquivo PDF").setInputFiles(await (await download).path());
+  await expect(page.getByRole("dialog", { name: "Importação de PDF" })).toBeHidden();
+  await tools.click();
+  await expect(pages).toHaveText("Páginas · 1");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+z");
+  await tools.click();
+  await expect(pages).toHaveText("Páginas · 0");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+Shift+z");
+  await tools.click();
+  await expect(pages).toHaveText("Páginas · 1");
+});
+
+test("no celular, a nota permite digitar com as opções recolhidas", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Tools", exact: true }).click();
+  await page.locator(".lesson").getByText("Nota adesiva", { exact: true }).click();
+  await page.mouse.click(195, 425);
+  const editor = page.locator(".text-editor");
+  await expect(editor).toBeFocused();
+  await editor.fill("Revisar a aula");
+  const toggle = page.getByRole("button", { name: "Opções da nota" });
+  await expect(toggle).toBeVisible();
+  await expect(page.locator(".note-settings")).toBeHidden();
+  await editor.press("Enter");
+  await toggle.click();
+  await expect(page.getByLabel("Largura da nota")).toBeVisible();
+});

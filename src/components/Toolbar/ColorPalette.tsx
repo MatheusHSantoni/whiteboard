@@ -6,16 +6,24 @@ const swatches = [
   "#cd3250", "#e67118", "#f8c742", "#94ce78", "#b6a1ec",
 ];
 
-function loadColors(): string[] {
+function loadColors(key = storageKey): string[] {
   try {
-    const value = JSON.parse(localStorage.getItem(storageKey) || "[]");
+    const value = JSON.parse(localStorage.getItem(key) || "[]");
     if (Array.isArray(value)) return value.filter(color => /^#[\da-f]{6}$/i.test(color)).slice(0, 5);
   } catch { /* A paleta permanece disponível em memória. */ }
   return [];
 }
 
 export function useRecentColors() {
-  const [colors, setColors] = useState(loadColors);
+  const [colors, setColors] = useState(() => loadColors());
+  const favoriteKey = "whiteboard:favorite-colors";
+  const [favorites, setFavorites] = useState(() => loadColors(favoriteKey));
+  function toggleFavorite(value: string) {
+    const color = value.toLowerCase();
+    const next = favorites.includes(color) ? favorites.filter(item => item !== color) : [color, ...favorites].slice(0, 5);
+    setFavorites(next);
+    try { localStorage.setItem(favoriteKey, JSON.stringify(next)); } catch { /* Preferência só em memória. */ }
+  }
   const pending = useRef<number | undefined>(undefined);
   useEffect(() => () => clearTimeout(pending.current), []);
   function remember(color: string) {
@@ -27,12 +35,14 @@ export function useRecentColors() {
       try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* Sem armazenamento local. */ }
     }, 200);
   }
-  return { colors, remember };
+  return { colors, remember, favorites, toggleFavorite };
 }
 
 type Picker = new () => { open(options: {signal: AbortSignal}): Promise<{sRGBHex: string}> };
 
-export default function ColorPalette({ colors, value, onPick }: {
+export default function ColorPalette({ colors, value, onPick, favorites, toggleFavorite }: {
+  favorites: string[];
+  toggleFavorite: (color: string) => void;
   colors: string[];
   value: string;
   onPick: (color: string) => void;
@@ -66,6 +76,11 @@ export default function ColorPalette({ colors, value, onPick }: {
 
   return (
     <div className="color-picker">
+      <button type="button" onClick={() => toggleFavorite(value)}
+        aria-pressed={favorites.includes(value.toLowerCase())}>
+        {favorites.includes(value.toLowerCase()) ? "★ Remover favorita" : "☆ Favoritar cor"}
+      </button>
+      {favorites.length > 0 && <div className="palette-row" role="group" aria-label="Cores favoritas">{favorites.map(chip)}</div>}
       <div className="palette-row" role="group" aria-label="Cores sugeridas">{swatches.map(chip)}</div>
       {colors.length > 0 && <>
         <span>Recentes</span>

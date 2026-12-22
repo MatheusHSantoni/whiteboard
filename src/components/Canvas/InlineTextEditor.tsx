@@ -19,6 +19,8 @@ type InlineTextEditorProps = {
   style: CSSProperties;
   onCommit: (text: string, marks: TextMark[], bold?: boolean) => void;
   onCancel: () => void;
+  onNoteHeight?: (height: number) => void;
+  onDraft: (text: string, marks: TextMark[], bold?: boolean) => void;
 };
 
 function updateMarks(previous: string, next: string, marks: TextMark[]) {
@@ -39,12 +41,25 @@ function updateMarks(previous: string, next: string, marks: TextMark[]) {
   });
 }
 
-export default function InlineTextEditor({ initialText, initialBold, initialMarks, dark, style, onCommit, onCancel }: InlineTextEditorProps) {
+export default function InlineTextEditor({ initialText, initialBold, initialMarks, dark, style, onCommit, onCancel, onNoteHeight, onDraft }: InlineTextEditorProps) {
   const [text, setText] = useState(initialText);
   const [marks, setMarks] = useState(initialMarks);
   const [bold, setBold] = useState(initialBold);
   const [selection, setSelection] = useState({ start: 0, end: 0 });
   const editor = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    onDraft(text, marks, bold);
+  }, [text, marks, bold, onDraft]);
+  useLayoutEffect(() => {
+    const field = editor.current;
+    if (!onNoteHeight || !field) return;
+    field.style.height = "auto";
+    const height = Math.max(field.scrollHeight, field.previousElementSibling?.scrollHeight ?? 0);
+    field.style.height = height + "px";
+    const viewport = field.parentElement;
+    if (viewport && field.selectionStart === text.length) viewport.scrollTop = viewport.scrollHeight;
+    onNoteHeight(text ? height : 0);
+  }, [text, bold, marks, onNoteHeight, style.maxHeight]);
   const formatBar = useRef<HTMLDivElement>(null);
   const hasSelection = selection.start < selection.end;
   useLayoutEffect(() => {
@@ -163,6 +178,7 @@ export default function InlineTextEditor({ initialText, initialBold, initialMark
       <textarea
         ref={editor}
         className="text-editor"
+        style={onNoteHeight ? { caretColor: dark ? "#fff" : "#293452" } : undefined}
         aria-label="Texto do elemento"
         autoFocus
         rows={1}

@@ -12,21 +12,24 @@ type Props = {
   onRefresh: (boards: BoardSummary[], id?: string) => void;
 };
 
-function Preview({ library, id }: { library: Library; id: string }) {
+function Preview({ library, id, revision }: { library: Library; id: string; revision?: number }) {
   const [items, setItems] = useState<Shape[]>([]);
+  const [failed, setFailed] = useState(false);
   const ref = useRef<SVGSVGElement>(null);
   useEffect(() => {
     let active = true;
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return;
       observer.disconnect();
-      library.storage(id).load().then(shapes => {
+      const load = revision === undefined ? library.storage(id).load() : library.snapshot(id, revision);
+      load.then(shapes => {
         if (active) setItems(shapes.slice(0, 80));
-      }).catch(() => {});
+      }).catch(() => { if (active) setFailed(true); });
     });
     observer.observe(ref.current!);
     return () => { active = false; observer.disconnect(); };
-  }, [id, library]);
+  }, [id, library, revision]);
+  if (failed) return <small>Prévia indisponível. Reabra a biblioteca.</small>;
   const x = Math.min(...items.map(i => i.x));
   const y = Math.min(...items.map(i => i.y));
   const width = Math.max(300, ...items.map(i => i.x - x + ("width" in i ? i.width ?? 200 : 100)));
@@ -81,8 +84,8 @@ export function Catalog({ library, locked, onRefresh }: Props) {
     onRefresh(rows, id);
     if (id) dialog.current?.close();
   }
-  function update(board: BoardSummary) {
-    void run(async () => { await library.update(board); await refresh(); });
+  function update(id: string, changes: Partial<Omit<BoardSummary, "id">>) {
+    void run(async () => { await library.update(id, changes); await refresh(); });
   }
   function copy(board: BoardSummary, revision?: number) {
     void run(async () => {
@@ -128,20 +131,25 @@ export function Catalog({ library, locked, onRefresh }: Props) {
               }}>Excluir definitivamente</button>}</> :
               <>
                 <button type="button" onClick={() => void run(() => refresh(b.id))}>Abrir</button>
-                <button type="button" aria-label="Favorito" aria-pressed={!!b.favorite} onClick={() => update({...b,favorite:!b.favorite})}>{b.favorite ? "★" : "☆"}</button>
+                <button type="button" aria-label="Favorito" aria-pressed={!!b.favorite} onClick={() => update(b.id,{favorite:!b.favorite})}>{b.favorite ? "★" : "☆"}</button>
                 <button type="button" onClick={() => copy(b)}>Duplicar</button>
                 <button type="button" onClick={() => {
                   const name = window.prompt("Nome do quadro", b.name)?.trim();
-                  if (name) update({...b,name:name.slice(0,100)});
+                  if (name) update(b.id,{name:name.slice(0,100)});
                 }}>Renomear</button>
                 <button type="button" onClick={() => {
                   const value = window.prompt("Pasta (deixe vazio para remover)", b.folder ?? "");
-                  if (value !== null) update({...b,folder:value.trim().slice(0,60)});
+                  if (value !== null) update(b.id,{folder:value.trim().slice(0,60)});
                 }}>Pasta</button>
-                <button type="button" onClick={() => void run(async () => setHistory({id:b.id,rows:await library.versions(b.id)}))}>Versões</button>
-                {history?.id === b.id && <div>
-                  <p>{history.rows.length ? "Recuperar como cópia" : "Ainda sem versões anteriores."}</p>
-                  {history.rows.map(v => <button key={v.revision} type="button" onClick={() => copy(b,v.revision)}>{new Date(v.saved).toLocaleString("pt-BR")}</button>)}
+                <button type="button" aria-expanded={history?.id === b.id} onClick={() => history?.id === b.id
+                  ? setHistory(undefined) : void run(async () => setHistory({id:b.id,rows:await library.versions(b.id)}))}>Versões</button>
+                {history?.id === b.id && <div className="version-list">
+                  <small>{history.rows.length ? "Até cinco versões automáticas. A prévia mostra os primeiros 80 elementos." : "Ainda sem versões anteriores."}</small>
+                  {history.rows.map(v => <details key={v.revision}>
+                    <summary>{new Date(v.saved).toLocaleString("pt-BR")}</summary>
+                    <Preview library={library} id={b.id} revision={v.revision}/>
+                    <button type="button" onClick={() => copy(b,v.revision)}>Recuperar como cópia</button>
+                  </details>)}
                 </div>}
               </>}
           </article>)}

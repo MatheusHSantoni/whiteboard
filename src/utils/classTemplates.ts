@@ -10,14 +10,14 @@ export function makeTemplate(kind: typeof templates[number], center: Point) {
   function label(x:number,y:number,text:string,width:number,fontSize=18, group=groupId) {
     items.push({id:id(),groupId:group,type:"text",...point(x,y),width,text,fontSize,color:"#283557"});
   }
-  function box(x:number,y:number,text:string,fillColor:string,width=162,height=76) {
+  function box(x:number,y:number,text:string,fillColor:string,width=162,height=76,sticky?: "placeholder") {
     const key = id();
-    items.push({id:key,groupId:key,type:"rectangle",...point(x,y),width,height,fillColor,color:fillColor});
+    items.push({id:key,groupId:key,type:"rectangle",...point(x,y),width,height,fillColor,color:fillColor,sticky});
     label(x+14,y+16,text,width-28,18,key);
     return key;
   }
   switch(kind) {
-    case "Nota adesiva": box(-96,-85,"Minha nota","#ffeb95",192,170); break;
+    case "Nota adesiva": box(-96,-85,"Minha nota","#ffeb95",192,170,"placeholder"); break;
     case "Plano de aula":
       ["Objetivos","Atividade","Revisão"].forEach((t,i)=>box(-290+200*i,-125,t,["#d5f6ec","#fff0be","#e5dfff"][i],180,250));
       break;

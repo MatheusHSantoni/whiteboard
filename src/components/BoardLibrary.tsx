@@ -7,7 +7,7 @@ import { localLibrary, readBackup, serverLibrary, type BoardSummary } from "../u
 
 export default function BoardLibrary({ server }: { server: boolean }) {
   const library = server ? serverLibrary : localLibrary;
-  const auto = useLibraryBackup();
+  const auto = useLibraryBackup(!server);
   const [boards, setBoards] = useState<BoardSummary[]>([]);
   const [activeId, setActiveId] = useState("");
   const [loading, setLoading] = useState(true);

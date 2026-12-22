@@ -45,6 +45,7 @@ export function arrange(shapes: Shape[], ids: Set<string>, action: Arrangement, 
   }
   const axis = horizontal ? "x" : "y";
   return shapes.map((shape) => {
+    if (shape.locked) return shape;
     const shift = shifts.get(shape.id) ?? 0;
     if (!isConnector(shape)) return shift ? { ...shape, [axis]: shape[axis] + shift } : shape;
     const start = shape.startTarget ? shifts.get(shape.startTarget) ?? 0 : shift;

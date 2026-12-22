@@ -1,6 +1,7 @@
 import { useState, type RefObject } from "react";
 import { MAX_IMAGE_BYTES, MAX_TEXT_LENGTH, type Shape } from "../types/shapes";
 import { expandSelection } from "../utils/connectors";
+import { regroup, stickyNotes } from "../utils/stickyNotes";
 import "./Objects.css";
 
 const names = {
@@ -70,7 +71,8 @@ export default function Objects({dialog, onClose, shapes, selected, select, repl
   const others = shapes.filter(s => !selected.has(s.id));
   const single = items.length === 1 ? items[0] : null;
   const locked = items.some(s => s.locked);
-  const patch = (changes: {locked?: boolean; groupId?: string}) =>
+  const noteOnly = items.length === 2 && stickyNotes(items).has(items[0].id);
+  const patch = (changes: {locked: boolean}) =>
     replace(shapes.map(s => selected.has(s.id) ? {...s, ...changes} : s));
   return <dialog ref={dialog} onClose={onClose} aria-label="Objetos e camadas" className="objects-panel">
     <header><h2>Objetos e camadas</h2><button onClick={() => dialog.current?.close()}>Concluir</button></header>
@@ -106,8 +108,8 @@ export default function Objects({dialog, onClose, shapes, selected, select, repl
       <button onClick={duplicate}>Duplicar</button>
       <button onClick={() => replace([...others,...items])}>Trazer à frente</button>
       <button onClick={() => replace([...items,...others])}>Enviar ao fundo</button>
-      <button disabled={items.length < 2} onClick={() => patch({groupId:crypto.randomUUID()})}>Agrupar</button>
-      <button disabled={!items.some(s=>s.groupId)} onClick={() => patch({groupId:undefined})}>Desagrupar</button>
+      <button disabled={items.length < 2 || noteOnly} onClick={() => replace(regroup(shapes, selected, crypto.randomUUID()))}>Agrupar</button>
+      <button disabled={noteOnly || !items.some(s=>s.groupId)} onClick={() => replace(regroup(shapes, selected))}>Desagrupar</button>
       {single && single.type !== "arrow" && single.type !== "line" &&
         <button onClick={() => update(single.id, s => ({...s, rotation: ((s.rotation ?? 0)+90)%360}))}>Girar 90°</button>}
       {single?.type === "image" && <Crop key={single.id} shape={single} update={update}/>}

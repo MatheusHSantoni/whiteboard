@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { isImportableBoard, MAX_BACKUP_BYTES } from "../types/shapes";
 import { validateBoardImages } from "../utils/boardImage";
 import {
-  importBoards, snapshotBoards,
+  importBoards, snapshotBoards, archiveBackup, backupDates, clearBackups, loadBackup,
   type BoardSummary,
 } from "../utils/storage";
 
@@ -22,9 +22,28 @@ async function libraryFile() {
   return blob;
 }
 
-export function useLibraryBackup() {
+export function useLibraryBackup(enabled: boolean) {
   const [file, setFile] = useState<FileSystemFileHandle>();
   const [status, setStatus] = useState("");
+  const [dates, setDates] = useState<number[]>([]);
+  const [warning, setWarning] = useState("");
+  useEffect(() => {
+    if (!enabled) return;
+    function refresh() {
+      void backupDates().then(setDates).catch(() => setStatus("Histórico de backups indisponível."));
+      void navigator.storage?.estimate?.().then(({ usage, quota }) => {
+        setWarning(quota && usage && usage >= quota * .8
+          ? "Armazenamento local com " + Math.round(usage / quota * 100) + "% de uso. Baixe um backup e libere espaço." : "");
+      }).catch(() => {});
+    }
+    refresh();
+    window.addEventListener("focus", refresh);
+    window.addEventListener("whiteboard-saved", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("whiteboard-saved", refresh);
+    };
+  }, [enabled]);
   useEffect(() => {
     if (!file) return;
     let timer: number;
@@ -47,7 +66,13 @@ export function useLibraryBackup() {
           await stream.abort().catch(() => undefined);
           throw error;
         }
-        if (active) setStatus("Cópia salva às " + new Date().toLocaleTimeString());
+        if (active) {
+          setStatus("Cópia salva às " + new Date().toLocaleTimeString());
+          try {
+            await archiveBackup(blob);
+            setDates(await backupDates());
+          } catch { setStatus("Arquivo salvo. Sem espaço para manter a versão local. Verifique o armazenamento."); }
+        }
       } catch (error) {
         if (active) setStatus(error instanceof Error ? error.message : "Falha na cópia automática.");
       } finally {
@@ -60,14 +85,19 @@ export function useLibraryBackup() {
       timer = window.setTimeout(save, 2500);
     }
     void save();
+    function otherTab(event: StorageEvent) {
+      if (event.key === "whiteboard:last-write") schedule();
+    }
+    window.addEventListener("storage", otherTab);
     window.addEventListener("whiteboard-saved", schedule);
     return () => {
       active = false;
+      window.removeEventListener("storage", otherTab);
       clearTimeout(timer);
       window.removeEventListener("whiteboard-saved", schedule);
     };
   }, [file]);
-  return { file, setFile, status, setStatus };
+  return { file, setFile, status, setStatus, dates, setDates, warning };
 }
 
 export function BoardManager({ board, disabled, onRefresh, auto }: {
@@ -90,7 +120,7 @@ export function BoardManager({ board, disabled, onRefresh, auto }: {
     } finally { setBusy(false); }
   }
 
-  async function restore(file: File) {
+  async function restore(file: Blob) {
     if (file.size > MAX_BACKUP_BYTES) throw new Error("O limite é de 50 MB.");
     const data = JSON.parse(await file.text());
     if (data?.version !== 1 || !Array.isArray(data.boards) || !data.boards.length || data.boards.length > 10000) {
@@ -109,6 +139,10 @@ export function BoardManager({ board, disabled, onRefresh, auto }: {
       dialog.current?.showModal();
       setMessage('');
     }}>Backups</button>
+    {auto.warning && <p role="alert">{auto.warning}</p>}
+    <small aria-live="polite">{auto.status || (auto.dates.length
+      ? "Último backup automático em " + new Date(auto.dates[0]).toLocaleString("pt-BR")
+      : "Sem backup automático neste navegador.")}</small>
     <dialog className="board-dialog" aria-label="Backups" ref={dialog}
       onKeyDown={(event) => event.stopPropagation()}>
       <h2>Backups</h2>
@@ -131,7 +165,7 @@ export function BoardManager({ board, disabled, onRefresh, auto }: {
           }} />
         </label>
         {picker && <>
-          <small>O backup automático atualiza o arquivo escolhido enquanto esta página estiver aberta. A lixeira fica de fora.</small>
+          <small>Enquanto esta aba estiver aberta, o backup atualiza o arquivo escolhido e mantém as três últimas cópias neste navegador. A lixeira fica de fora.</small>
           <button type="button" onClick={() => void run(async () => {
             if (auto.file) auto.setFile(undefined);
             else auto.setFile(await picker.call(window, { suggestedName: "whiteboard-auto.json" }));
@@ -139,6 +173,20 @@ export function BoardManager({ board, disabled, onRefresh, auto }: {
           })}>{auto.file ? "Parar backup automático" : "Ativar backup automático"}</button>
           {auto.status && <small>{auto.status}</small>}
         </>}
+        {!!auto.dates.length && <section>
+          <strong>Cópias automáticas neste navegador</strong>
+          <p>Restaurar cria novos quadros e preserva os atuais.</p>
+          {auto.dates.map(time => <button key={time} type="button" onClick={() => void run(async () => {
+            const blob = await loadBackup(time);
+            if (!blob) throw new Error("Cópia expirada. Reabra a página.");
+            await restore(blob);
+          }, "Cópia restaurada.")}>Restaurar · {new Date(time).toLocaleString("pt-BR")}</button>)}
+          <button type="button" onClick={() => {
+            if (window.confirm("Remover as cópias automáticas deste navegador? O arquivo externo será mantido.")) {
+              void run(async () => { await clearBackups(); auto.setDates([]); }, "Cópias locais removidas.");
+            }
+          }}>Limpar cópias locais</button>
+        </section>}
       </fieldset>
       {message && <p role="alert">{message}</p>}
       <button type="button" onClick={() => dialog.current?.close()}>Fechar</button>

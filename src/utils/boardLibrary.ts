@@ -73,7 +73,7 @@ export const serverLibrary = {
   storage: serverStorage,
   trash: () => request<BoardSummary[]>("/trash"),
   restore: (id: string) => request<void>("/" + id, "PATCH", { restore: true }),
-  update: (board: BoardSummary) => request<void>("/" + board.id, "PATCH", { ...board, folder: board.folder ?? "", favorite: Boolean(board.favorite) }),
+  update: (id: string, changes: Partial<Omit<BoardSummary, "id">>) => request<void>("/" + id, "PATCH", changes),
   versions: (id: string) => request<Snapshot[]>("/" + id + "/history"),
   snapshot: (id: string, revision: number) => request<Shape[]>("/" + id + "/history/" + revision),
 };
@@ -89,9 +89,13 @@ export async function readBackup(file: File): Promise<Shape[]> {
   return shapes;
 }
 
-export function downloadBackup(shapes: Shape[]) {
+export async function downloadBackup(shapes: Shape[]) {
+  if (shapes.length > 50_000) throw new Error("O JSON aceita até 50.000 elementos. Divida o quadro antes de exportar.");
+  if (!isImportableBoard(shapes)) throw new Error("O quadro contém elementos que não podem ser restaurados. Revise o conteúdo antes de exportar.");
   const backup = { version: BACKUP_VERSION, shapes };
   const blob = new Blob([JSON.stringify(backup)], { type: "application/json" });
+  if (blob.size > MAX_BACKUP_BYTES) throw new Error("O JSON excede 50 MiB. Divida o quadro ou reduza o tamanho das imagens.");
+  await validateBoardImages(shapes);
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;

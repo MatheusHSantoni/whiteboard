@@ -5,7 +5,7 @@ test("cria uma nota, abre camadas e exporta a página em PDF",async({page})=>{
   await page.goto("/");
   const button = name => page.getByRole("button",{name,exact:true});
   await button("Tools").click();
-  await button("Nota adesiva").click();
+  await page.getByRole("region", { name: "Tools" }).getByRole("button", { name: "Nota adesiva" }).click();
   await page.getByText("Ações do quadro",{exact:true}).click();
   await button("Objetos e camadas").click();
   await expect(page.getByRole("dialog").getByText(/Minha nota/)).toBeVisible();

@@ -5,6 +5,7 @@ import { SelectionMenu, type SelectionAction } from "./components/SelectionMenu"
 import Objects, { objectName } from "./components/Objects";
 import SaveTime from "./components/Toolbar/SaveTime";
 import ClassTools from "./components/ClassTools";
+import { fitNote, includeNoteParts, NOTE_PROMPT, regroup, stickyNotes } from "./utils/stickyNotes";
 import { transformTarget, duplicateShapes, expandSelection } from "./utils/connectors";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
@@ -18,6 +19,8 @@ import Toolbar from "./components/Toolbar/Toolbar";
 import { readBoardImage } from "./utils/boardImage";
 import { eraseStroke } from "./utils/eraseStroke";
 import { useWhiteboard } from "./hooks/useWhiteboard";
+import { MAX_BACKUP_BYTES } from "./types/shapes";
+import { formatList } from "./components/Canvas/textLists";
 import { DEFAULT_DRAWING_COLOR, isImportableBoard, isShapeList, MAX_STROKE_WIDTH, resizeShape, type FreehandTool, type ElementStyle, type Point, type Shape, type TextGeometry, type TextMark, type Tool } from "./types/shapes";
 
 const BOARD_CLIPBOARD_TYPE = "application/x-whiteboard-shapes+json";
@@ -46,7 +49,7 @@ function getBoardSurface(percent: number) {
   };
 }
 
-const MIN_ZOOM = 10;
+const MIN_ZOOM = 1;
 const MAX_ZOOM = 500;
 const ZOOM_STEP = 25;
 
@@ -54,9 +57,9 @@ function initialView(key: string) {
   const defaults = { zoom: 100, surface: 50, grid: true };
   try {
     const value = JSON.parse(localStorage.getItem(key) ?? "null");
-    if (Number.isInteger(value?.zoom) && value.zoom >= MIN_ZOOM && value.zoom <= MAX_ZOOM &&
-        Number.isInteger(value.surface) && value.surface >= 0 && value.surface <= 100 &&
-        typeof value.grid === "boolean") return value as typeof defaults;
+    if (Number.isInteger(value?.zoom) && value.zoom >= MIN_ZOOM && value.zoom <= MAX_ZOOM) defaults.zoom = value.zoom;
+    if (Number.isInteger(value?.surface) && value.surface >= 0 && value.surface <= 100) defaults.surface = value.surface;
+    if (typeof value?.grid === "boolean") defaults.grid = value.grid;
   } catch { /* As preferências são opcionais. */ }
   return defaults;
 }
@@ -69,7 +72,7 @@ function stepZoom(zoom: number, direction: number) {
 const instructions: Record<Tool, string> = {
   select: "",
   diamond: "Clique e arraste para desenhar um losango.",
-  sticky: "Clique para inserir uma nota adesiva. Dê dois cliques no texto para editar.",
+  sticky: "Clique para inserir uma nota ou editar uma existente. Enter confirma e Esc cancela.",
   hand: "Arraste para mover o quadro.",
   pencil: "Arraste para desenhar livremente.",
   marker: "Arraste para destacar uma área da lousa.",
@@ -93,6 +96,9 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
   navigation?: (locked: boolean) => ReactNode;
 }) {
   const [tool, setTool] = useState<Tool>("select");
+  const [eraseWhole, setEraseWhole] = useState(false);
+  const [recognizeShapes, setRecognizeShapes] = useState(false);
+  const [penOnly, setPenOnly] = useState(false);
   const [styles, setStyles] = useState<Record<Exclude<Tool, "select" | "erase" | "hand">, ElementStyle>>({
     diamond: { noFill: true },
     sticky: {},
@@ -137,8 +143,15 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
   const [exportError, setExportError] = useState("");
   const [imageError, setImageError] = useState("");
   const [importing, setImporting] = useState(false);
+  const pdfInput = useRef<HTMLInputElement>(null);
+  const guide = useRef<HTMLDialogElement>(null);
+  const pdfDialog = useRef<HTMLDialogElement>(null);
+  const pdfTask = useRef<AbortController | null>(null);
+  const [pdfStatus, setPdfStatus] = useState("");
+  useEffect(() => () => pdfTask.current?.abort(), []);
   const board = useWhiteboard(storage);
-  const { replaced, replacedAnother, blocked } = useBoardTab(`${server ? "server" : "local"}:${boardId}`, board.dirty);
+  const [draftActive, setDraftActive] = useState(false);
+  const { replaced, replacedAnother, blocked } = useBoardTab(`${server ? "server" : "local"}:${boardId}`, board.dirty || draftActive || importing);
   const tabNotice = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (replaced || replacedAnother) tabNotice.current?.showModal();
@@ -195,7 +208,9 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
   }
 
   function changeStyle(patch: ElementStyle) {
-    if (tool !== "select" && tool !== "erase" && tool !== "hand") {
+    if (note) {
+      changeNote(patch);
+    } else if (tool !== "select" && tool !== "erase" && tool !== "hand") {
       setStyles((previous) => ({ ...previous, [tool]: { ...previous[tool], ...patch } }));
     } else if (selected) {
       updateShape(selected.id, (shape) => ({ ...shape, ...patch }));
@@ -212,7 +227,34 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
   const disabled = replaced || !canExport;
   const chosen = useMemo(() => board.shapes.filter(({ id }) => selectedIdSet.has(id)), [board.shapes, selectedIdSet]);
   const units = useMemo(() => selectionUnits(chosen), [chosen]);
-  const grouped = chosen.some((shape) => shape.groupId);
+  const note = tool === "select" && chosen.length === 2 ? stickyNotes(chosen).get(chosen[0].id) : undefined;
+  const grouped = !note && chosen.some((shape) => shape.groupId);
+
+  function changeNote(patch: ElementStyle & { width?: number; checklist?: boolean }) {
+    if (!note || disabled || note.paper.locked || note.label.locked) return;
+    const { width, fillColor, checklist, ...style } = patch;
+    const list = checklist && (note.placeholder
+      ? { text: note.label.text === "☐" ? NOTE_PROMPT : "☐", marks: [] }
+      : formatList("Digit9", note.label.text, note.label.marks ?? [], 0, note.label.text.length));
+    if (checklist && !list) {
+      setImageError("A lista excederia o limite de 500 caracteres. Reduza o texto da nota.");
+      return;
+    }
+    const label = {
+      ...note.label, ...style,
+      ...(width && { width: width - 2 * (note.label.x - note.paper.x) }),
+      ...(list && { text: list.text, marks: list.marks }),
+    };
+    const paper = fitNote({
+      ...note.paper,
+      ...(width && { width }),
+      ...(fillColor && { fillColor, color: fillColor, noFill: false }),
+    }, label);
+    if (note.placeholder) paper.sticky = "placeholder";
+    board.setShapes(current => transformTarget(
+      transformTarget(current, label.id, () => label), paper.id, () => paper,
+    ));
+  }
 
   function selectionAction(action: SelectionAction) {
     if (disabled) return;
@@ -226,7 +268,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
       if (chosen.some((shape) => shape.locked)) return;
       if (action === "group" ? units.length < 2 : !grouped) return;
       const groupId = action === "group" ? crypto.randomUUID() : undefined;
-      board.setShapes((current) => current.map((shape) => selectedIdSet.has(shape.id) ? { ...shape, groupId } : shape));
+      board.setShapes((current) => regroup(current, selectedIdSet, groupId));
     } else if (action === "delete") eraseShapes(selectedIds);
     else {
       if (chosen.some((shape) => shape.locked)) return;
@@ -250,16 +292,22 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
     return () => window.removeEventListener("keydown", handleSelection);
   });
 
+  function withFullLayer<T>(action: () => T): T {
+    flushSync(() => setExportingPng(true));
+    try {
+      return action();
+    } finally {
+      flushSync(() => setExportingPng(false));
+    }
+  }
+
   async function exportPng() {
     const layer = drawingLayer.current;
     if (!layer) return;
     setExportError("");
     // A captura usa os elementos sem alças nem decoração de seleção.
-    flushSync(() => setExportingPng(true));
-    const download = downloadBoardPng(layer, surface.color);
-    setExportingPng(false);
     try {
-      await download;
+      await withFullLayer(() => downloadBoardPng(layer, surface.color));
     } catch {
       setExportError("Não foi possível exportar o quadro em PNG.");
     }
@@ -316,6 +364,37 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
     };
   }, [board.shapes, board.setShapes, disabled, selectedIds, selectedIdSet, tool]);
 
+  async function importPdf(file: File) {
+    const layer = drawingLayer.current;
+    if (disabled || !layer || importing) return;
+    const task = new AbortController();
+    pdfTask.current = task;
+    setImporting(true);
+    setImageError("");
+    setPdfStatus("Abrindo PDF…");
+    pdfDialog.current?.showModal();
+    try {
+      const { readPdf } = await import("./utils/importPdf");
+      const center = layer.getAbsoluteTransform().copy().invert().point({ x: layer.width()/2, y: layer.height()/2 });
+      const available = MAX_BACKUP_BYTES - new Blob([JSON.stringify({ version: 1, shapes: board.shapes })]).size;
+      const { pictures, pages } = await readPdf(file, center, available, task.signal,
+        (index, count) => setPdfStatus(`Preparando página ${index} de ${count}…`));
+      if (task.signal.aborted) return;
+      if (!isImportableBoard([...pictures, ...board.shapes])) throw new Error("O quadro excederia os limites de restauração.");
+      board.setShapes(current => [...pictures, ...current]);
+      setTool("select");
+      setSelectedIds([]);
+      window.dispatchEvent(new CustomEvent("whiteboard-pdf-pages", { detail: { boardId, pages } }));
+    } catch (error) {
+      if (!task.signal.aborted) setImageError(error instanceof Error && error.name === "Error"
+        ? error.message : "Não foi possível abrir o PDF. Verifique se é válido e está sem senha.");
+    } finally {
+      pdfDialog.current?.close();
+      pdfTask.current = null;
+      setImporting(false);
+    }
+  }
+
   async function importImage(file: File) {
     setImageError("");
     setImporting(true);
@@ -354,6 +433,17 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
   }
 
   function editText(id: string, text: string, marks: TextMark[], bold?: boolean) {
+    const note = stickyNotes(board.shapes).get(id);
+    if (note) {
+      if (note.paper.locked || note.label.locked || (note.placeholder && (!text || text === "☐"))) return;
+      const label = { ...note.label, text: text || NOTE_PROMPT, marks, bold: bold ?? note.label.bold };
+      const paper = fitNote(note.paper, label);
+      if (!text) paper.sticky = "placeholder";
+      board.setShapes(current => transformTarget(
+        transformTarget(current, id, () => label), paper.id, () => paper,
+      ));
+      return;
+    }
     if (!text) {
       eraseShapes([id]);
       return;
@@ -376,7 +466,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
   }
 
   function eraseShapes(ids: string[], historyGroup?: symbol) {
-    const removed = new Set(ids);
+    const removed = includeNoteParts(board.shapes, ids);
     for (const shape of board.shapes) if (shape.locked) removed.delete(shape.id);
     board.setShapes((shapes) => shapes.filter((shape) => !removed.has(shape.id)).map((shape) =>
       updateShapeTargets(shape, (id) => removed.has(id) ? undefined : id)), historyGroup);
@@ -384,12 +474,12 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
   }
 
   function eraseAt(ids: string[], from: Point, to: Point, radius: number, historyGroup: symbol) {
-    const removed = new Set(ids);
+    const removed = includeNoteParts(board.shapes, ids);
     const token = crypto.randomUUID();
     board.setShapes((shapes) => {
       let index = 0;
       const remaining = shapes.flatMap((shape) => shape.locked ? [shape] : removed.has(shape.id) ? [] :
-        eraseStroke(shape, from, to, radius, () => `${token}-${index++}`));
+        eraseStroke(shape, from, to, radius, () => `${token}-${index++}`, eraseWhole));
       const remainingIds = new Set(remaining.map(({ id }) => id));
       return remaining.map((shape) => updateShapeTargets(shape, (id) => remainingIds.has(id) ? id : undefined));
     }, historyGroup);
@@ -403,7 +493,9 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
     function dismissMenus(event: PointerEvent | KeyboardEvent) {
       const escape = event instanceof KeyboardEvent;
       if (escape && event.key !== "Escape") return;
-      editor.current?.querySelectorAll<HTMLDetailsElement>("details[open]").forEach((menu) => {
+      // As seções internas de Tools não são menus flutuantes. Fechá-las no
+      // pointerdown deslocaria os botões antes que recebessem o clique.
+      editor.current?.querySelectorAll<HTMLDetailsElement>("details[open]:not(.lesson details)").forEach((menu) => {
         if (!escape && event.target instanceof Node && menu.contains(event.target)) return;
         menu.open = false;
         if (escape) menu.querySelector("summary")?.focus();
@@ -516,12 +608,24 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
                   <input type="checkbox" checked={showGrid} onChange={(event) => setShowGrid(event.currentTarget.checked)} />
                   Mostrar grade
                 </label>
+                <label className="board-grid-toggle" title="Ignore a palma da mão ao escrever com uma caneta digital">
+                  <input type="checkbox" checked={penOnly} onChange={event => setPenOnly(event.target.checked)} />
+                  Rejeitar toque da palma
+                </label>
               </div>
               <button type="button" disabled={disabled || !board.shapes.length} onClick={(event) => {
                 const rect = event.currentTarget.getBoundingClientRect();
                 closeBoardActions(event.currentTarget);
                 setMenu({ x: rect.x, y: rect.y });
               }}>Organizar elementos</button>
+              <button type="button" disabled={disabled || importing} onClick={event => {
+                closeBoardActions(event.currentTarget);
+                pdfInput.current?.click();
+              }}>Importar PDF</button>
+              <button type="button" onClick={event => {
+                closeBoardActions(event.currentTarget);
+                guide.current?.showModal();
+              }}>Ajuda e personalização</button>
               <button type="button" disabled={!canExport && !board.saveConflict} onClick={(event) => {
                 closeBoardActions(event.currentTarget);
                 exportDialog.current?.showModal();
@@ -559,12 +663,23 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
           : "A edição deste quadro passou para esta aba."}</p>
         <form method="dialog"><button>OK</button></form>
       </dialog>
+      <input hidden type="file" accept="application/pdf,.pdf" ref={pdfInput} aria-label="Arquivo PDF" onChange={event => {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (file) void importPdf(file);
+      }} />
+      <dialog className="board-dialog" ref={pdfDialog} onCancel={() => pdfTask.current?.abort()} aria-label="Importação de PDF">
+        <p role="status">{pdfStatus}</p>
+        <button onClick={() => pdfTask.current?.abort()}>Cancelar</button>
+      </dialog>
       <dialog ref={exportDialog} className="board-dialog" aria-labelledby="board-export-title">
         <h2 id="board-export-title">Exportar quadro</h2>
         <div className="board-dialog-actions">
           <button type="button" onClick={() => {
             exportDialog.current?.close();
-            downloadBackup(board.shapes);
+            setExportError("");
+            void downloadBackup(board.shapes).catch(error =>
+              setExportError(error instanceof Error ? error.message : "Não foi possível gerar a cópia JSON."));
           }}>Quadro (JSON)</button>
           <button type="button" disabled={!canExport} onClick={() => {
             exportDialog.current?.close();
@@ -604,13 +719,21 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
 
       <div className="board-workspace">
         <Toolbar
+          guide={guide}
+          eraseWhole={eraseWhole}
+          onEraseWhole={setEraseWhole}
+          recognizeShapes={recognizeShapes}
+          onRecognizeShapes={setRecognizeShapes}
           activeTool={tool}
           strokeWidth={strokeWidth}
           onToolChange={setTool}
           disabled={disabled}
-          style={selected?.type === "image" ? undefined : selected ?? groupStyle ?? drawingStyle}
-          mixedColors={Boolean(mixedColors)}
-          styleType={selected?.type ?? tool}
+          note={note}
+          onNoteChange={changeNote}
+          onDuplicate={duplicate}
+          style={selected?.type === "image" ? undefined : note?.label ?? selected ?? groupStyle ?? drawingStyle}
+          mixedColors={!note && Boolean(mixedColors)}
+          styleType={note ? "text" : selected?.type ?? tool}
           onImportImage={(file) => void importImage(file)}
           importing={importing}
           onStyleChange={changeStyle}
@@ -653,6 +776,13 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
           }}
         >
           <Whiteboard
+            eraseWhole={eraseWhole}
+            recognizeShapes={recognizeShapes}
+            penOnly={penOnly}
+            onDraftChange={setDraftActive}
+            loading={board.loading || board.loadFailed}
+            onZoom={factor => setZoom(Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(factor * 100))))}
+            onRotate={(id, rotation) => updateShape(id, shape => ({ ...shape, rotation }))}
             exportingPng={exportingPng}
             viewKey={viewKey}
             layer={drawingLayer}
@@ -668,7 +798,11 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
             shapes={board.shapes}
             disabled={disabled}
             onAdd={addShape}
-            onAddMany={(items) => board.setShapes((current) => [...current, ...items])}
+            onAddMany={(items) => {
+              board.setShapes((current) => [...current, ...items]);
+              setTool("select");
+              setSelectedIds([]);
+            }}
             onTextEdit={editText}
             onMove={moveShapes}
             onImageResize={changeImageSize}
@@ -677,12 +811,12 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
             onArrowBend={changeArrowBend}
             onConnectorEnd={changeConnectorEnd}
           />
-          {!disabled && <ClassTools shapes={board.shapes} setShapes={board.setShapes} boardId={boardId}
+          {!disabled && <ClassTools withFullLayer={withFullLayer} shapes={board.shapes} setShapes={board.setShapes} boardId={boardId}
             layer={drawingLayer} scale={zoom/100} onZoom={(scale: number) => setZoom(Math.round(scale*100))}
-            onClear={() => setSelectedIds([])}/>}
+            onClear={(select) => { setSelectedIds([]); if (select) setTool("select"); }}/>}
           <div className="selection-announcement" aria-live="polite">
             {!disabled && selected && <span className="object-announcement">{objectName(selected)} selecionado</span>}
-            {!disabled && tool === "select" && selectedIds.length > 1 && (
+            {!disabled && tool === "select" && selectedIds.length > 1 && !note && (
               <span className="selection-count">{selectedIds.length} elementos selecionados</span>
             )}
           </div>

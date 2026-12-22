@@ -81,7 +81,10 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
   const [surfacePercent, setSurfacePercent] = useState(50);
   const surface = getBoardSurface(surfacePercent);
   const [showGrid, setShowGrid] = useState(true);
-  const [zoom, setZoom] = useState(100);
+  const [{ zoom, offset }, setView] = useState({ zoom: 100, offset: { x: 0, y: 0 } });
+  function setZoom(value: number | ((current: number) => number)) {
+    setView(view => ({ ...view, zoom: typeof value === "number" ? value : value(view.zoom) }));
+  }
   const editor = useRef<HTMLElement>(null);
   const boardArea = useRef<HTMLDivElement>(null);
   const drawingLayer = useRef<Layer>(null);
@@ -101,10 +104,26 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
     if (!area) return;
 
     function handleWheel(event: WheelEvent) {
-      if (!event.ctrlKey || event.deltaY === 0) return;
+      if (!event.deltaY || !(event.target instanceof Element)) return;
+      const canvas = event.target.closest(".quadro");
+      if (!canvas || event.target.closest(".inline-text-editor, textarea, input, select")) return;
       event.preventDefault();
       const direction = event.deltaY < 0 ? 1 : -1;
-      setZoom((value) => stepZoom(value, direction));
+      const bounds = canvas.getBoundingClientRect();
+      const x = event.clientX - bounds.left;
+      const y = event.clientY - bounds.top;
+      setView(view => {
+        const next = stepZoom(view.zoom, direction);
+        if (next === view.zoom) return view;
+        const ratio = next / view.zoom;
+        return {
+          zoom: next,
+          offset: {
+            x: x - (x - view.offset.x) * ratio,
+            y: y - (y - view.offset.y) * ratio,
+          },
+        };
+      });
     }
 
     // O listener precisa ser não passivo para impedir o zoom do navegador.
@@ -497,6 +516,8 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
             drawingStyle={drawingStyle}
             strokeWidth={strokeWidth}
             scale={zoom / 100}
+            offset={offset}
+            onPan={position => setView(view => ({ ...view, offset: position }))}
             surface={surface}
             showGrid={showGrid}
             onErase={eraseAt}

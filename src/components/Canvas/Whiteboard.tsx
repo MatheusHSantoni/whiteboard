@@ -67,6 +67,8 @@ type WhiteboardProps = {
   drawingStyle?: ElementStyle;
   strokeWidth?: number;
   scale: number;
+  offset: Point;
+  onPan: (offset: Point) => void;
   surface: { color: string; dark: boolean };
   showGrid: boolean;
   onErase: (ids: string[], from: Point, to: Point, radius: number, historyGroup: symbol) => void;
@@ -94,10 +96,9 @@ function selectionBounds(start: Point, end: Point) {
 }
 
 export default function Whiteboard({
-  layer, tool, drawingStyle, strokeWidth, scale, surface, showGrid, onErase, selectedIds, onSelect, shapes, disabled, onAdd, onTextEdit, onMove, onImageResize, onResize, onTextResize, onArrowBend, onConnectorEnd,
+  layer, tool, drawingStyle, strokeWidth, scale, offset, onPan, surface, showGrid, onErase, selectedIds, onSelect, shapes, disabled, onAdd, onTextEdit, onMove, onImageResize, onResize, onTextResize, onArrowBend, onConnectorEnd,
 }: WhiteboardProps) {
   const container = useRef<HTMLDivElement>(null);
-  const [offset, setOffset] = useState<Point>({ x: 0, y: 0 });
   const [panning, setPanning] = useState(false);
   const panGesture = useRef<PanGesture | null>(null);
   const eraseGesture = useRef<EraseGesture | null>(null);
@@ -385,7 +386,7 @@ export default function Whiteboard({
       onPointerMove={(event) => {
         const pan = panGesture.current;
         if (!pan || event.pointerId !== pan.pointerId) return;
-        setOffset({
+        onPan({
           x: pan.origin.x + event.clientX - pan.start.x,
           y: pan.origin.y + event.clientY - pan.start.y,
         });

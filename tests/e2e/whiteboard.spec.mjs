@@ -250,6 +250,11 @@ test("salva automaticamente desenhos e edições e recupera após recarregar", a
   await expect(zoom.getByRole("button", { name: "125%" })).toBeVisible();
   await page.keyboard.press("Control+Minus");
   await expect(zoom.getByRole("button", { name: "100%" })).toBeVisible();
+  await boardArea.hover({ position: { x: 200, y: 160 } });
+  await page.mouse.wheel(0, -100);
+  await expect(boardArea).toHaveCSS("background-position", "-50px -40px");
+  await page.mouse.wheel(0, 100);
+  await expect(boardArea).toHaveCSS("background-position", "0px 0px");
   await page.keyboard.down("Control");
   await page.mouse.wheel(0, -100);
   await expect(zoom.getByRole("button", { name: "125%" })).toBeVisible();

@@ -1,6 +1,14 @@
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
+async function setToolColor(page, value) {
+  const swatch = page.getByLabel("Cor da ferramenta");
+  await swatch.click();
+  await expect(page.locator(".palette-menu").getByLabel("Cores sugeridas")).toBeVisible();
+  await page.getByLabel("Cor personalizada").fill(value);
+  await swatch.click();
+}
+
 async function drag(page, canvas, start, end) {
   const bounds = await canvas.boundingBox();
   await page.mouse.move(bounds.x + start.x, bounds.y + start.y);
@@ -249,7 +257,7 @@ test("salva automaticamente desenhos e edições e recupera após recarregar", a
     await expect(control).toBeHidden();
   }
   await page.keyboard.press("Alt+s");
-  await color.fill("#dc2638");
+  await setToolColor(page, "#dc2638");
   await expect(page.getByText("Clique e arraste para desenhar um retângulo.")).toBeVisible();
   await drag(page, canvas, { x: 45, y: 50 }, { x: 105, y: 105 });
 
@@ -257,14 +265,14 @@ test("salva automaticamente desenhos e edições e recupera após recarregar", a
   await expect(shortcutList.getByRole("button", { name: "Retângulo" })).toHaveAttribute("aria-pressed", "true");
   await shortcutList.getByRole("button", { name: "Seta" }).click();
   await expect(shortcutList).toBeHidden();
-  await expect(color).toHaveValue("#293452");
-  await color.fill("#16805c");
+  await expect(page.getByLabel("Cor personalizada")).toHaveValue("#293452");
+  await setToolColor(page, "#16805c");
   await drag(page, canvas, { x: 150, y: 90 }, { x: 215, y: 90 });
 
   await page.keyboard.press("Alt+s");
-  await expect(color).toHaveValue("#dc2638");
+  await expect(page.getByLabel("Cor personalizada")).toHaveValue("#dc2638");
   await page.keyboard.press("Alt+t");
-  await color.fill("#6337c7");
+  await setToolColor(page, "#6337c7");
   await canvas.click({ position: { x: 75, y: 180 } });
   const editor = page.getByRole("textbox", { name: "Texto do elemento" });
   await expect(editor).toBeFocused();
@@ -293,9 +301,9 @@ test("salva automaticamente desenhos e edições e recupera após recarregar", a
   await page.reload();
   await expect(page.getByRole("status")).toHaveText("Salvo neste navegador");
   await drag(page, canvas, { x: 65, y: 95 }, { x: 95, y: 95 });
-  await expect(color).toHaveValue("#dc2638");
-  await color.fill("#214bd5");
-  const fillMenu = page.getByText("Preenchimento", { exact: true });
+  await expect(page.getByLabel("Cor personalizada")).toHaveValue("#dc2638");
+  await setToolColor(page, "#214bd5");
+  const fillMenu = page.getByLabel("Preenchimento", { exact: true });
   await fillMenu.click();
   await page.getByLabel("Cor do preenchimento").fill("#ffec9a");
   await fillMenu.click();
@@ -380,7 +388,7 @@ test("desenha, salva e seleciona um círculo após recarregar", async ({ page })
   const canvas = page.locator("canvas").first();
 
   await page.keyboard.press("Alt+c");
-  const fillMenu = page.getByText("Preenchimento", { exact: true });
+  const fillMenu = page.getByLabel("Preenchimento", { exact: true });
   const fill = page.getByLabel("Cor do preenchimento");
   await drag(page, canvas, { x: 100, y: 100 }, { x: 130, y: 140 });
   await expect.poll(() => page.evaluate(savedShapes)).toEqual([
@@ -446,9 +454,10 @@ test("redimensiona uma imagem e curva uma seta", async ({ page }) => {
   await input.setInputFiles({ name: "imagem.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
   await expect(page.getByText(/Arraste a alça/)).toBeVisible();
   await expect.poll(() => canvas.evaluate((node) =>
-    node.getContext("2d").getImageData(40, 40, 1, 1).data[3],
+    node.getContext("2d").getImageData(node.width / 2, node.height / 2, 1, 1).data[3],
   )).toBeGreaterThan(0);
-  await drag(page, canvas, { x: 112, y: 92 }, { x: 152, y: 122 });
+  const [image] = await page.evaluate(savedShapes);
+  await drag(page, canvas, { x: image.x + 80, y: image.y + 60 }, { x: image.x + 120, y: image.y + 90 });
 
   await page.keyboard.press("Alt+a");
   await drag(page, canvas, { x: 180, y: 100 }, { x: 280, y: 100 });
@@ -517,7 +526,7 @@ test("seleciona formas sem preenchimento pelo interior e setas perto do traço",
   await drag(page, canvas, { x: 20, y: 55 }, { x: 325, y: 140 });
   const color = page.getByLabel("Cor da ferramenta");
   await expect(color).toBeEnabled();
-  await color.fill("#dc2638");
+  await setToolColor(page, "#dc2638");
   await expect.poll(async () => (await page.evaluate(savedShapes)).map(({ color }) => color))
     .toEqual(["#dc2638", "#dc2638", "#dc2638"]);
   await page.keyboard.press("Control+z");
@@ -838,7 +847,7 @@ test("cola um retângulo, texto e traço de lápis como elementos editáveis", a
   await editor.fill("Cópia editada");
   await editor.press("Enter");
   await canvas.click({ position: { x: 360, y: 120 } });
-  await page.getByLabel("Cor da ferramenta").fill("#0055cc");
+  await setToolColor(page, "#0055cc");
   await expect.poll(() => page.evaluate(savedShapes)).toEqual([
     expect.objectContaining({ type: "rectangle", x: 40, y: 50 }),
     expect.objectContaining({ type: "text", x: 55, y: 65, text: "Texto original" }),
@@ -967,7 +976,7 @@ test("alterna os fundos e exibe textos antigos e novos em branco no fundo preto"
   const canvas = page.locator("canvas").first();
   const editor = page.getByRole("textbox", { name: "Texto do elemento" });
   await page.keyboard.press("Alt+t");
-  await page.getByLabel("Cor da ferramenta").fill("#d71920");
+  await setToolColor(page, "#d71920");
   await canvas.click({ position: { x: 50, y: 90 } });
   await editor.fill("Primeiro texto");
   await editor.press("Enter");

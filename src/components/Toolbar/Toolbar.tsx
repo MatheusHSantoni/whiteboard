@@ -1,7 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import pencilIcon from "../../assets/pencil.svg";
 import markerIcon from "../../assets/marker.svg";
+<<<<<<< HEAD
 import "./canvasTools.css";
+=======
+import ColorPalette, { useRecentColors } from "./ColorPalette";
+>>>>>>> origin/main
 import {
   DEFAULT_DRAWING_COLOR, DEFAULT_FILL, DEFAULT_FONT_SIZE, FONTS, FONT_SIZES,
   IMAGE_TYPES, MAX_STROKE_WIDTH, type ElementStyle, type FreehandTool, type Shape, type Tool,
@@ -91,9 +95,20 @@ export default function Toolbar({
   const extraTools = tools.filter(({ id }) => !["select", "hand", "pencil", "text"].includes(id));
   const activeExtra = extraTools.find(({ id }) => id === activeTool);
 
+<<<<<<< HEAD
   const hasFill = styleType === "square" || styleType === "rectangle" || styleType === "diamond" || styleType === "circle";
+=======
+  const hasFill = styleType === "square" || styleType === "rectangle" || styleType === "circle";
+  const { colors, remember } = useRecentColors();
+  const color = style?.color ?? DEFAULT_DRAWING_COLOR;
+  const fillColor = style?.fillColor ?? DEFAULT_FILL;
+  function chooseColor(value: string, fill = false) {
+    remember(value);
+    onStyleChange(fill ? { fillColor: value, noFill: false } : { color: value });
+  }
+>>>>>>> origin/main
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     function handleShortcut(event: KeyboardEvent) {
       if (disabled || event.defaultPrevented) return;
       const target = event.target instanceof HTMLElement ? event.target : null;
@@ -261,7 +276,7 @@ export default function Toolbar({
                 </div>
               </dl>
             </details>
-            <div className="drawing-tools">
+            <div className="drawing-tools" role="group" aria-label="Ferramentas de desenho">
               {tools.filter(({ id }) => id !== "erase").map(({ id, label, key }) => (
                 <button
                   key={id}
@@ -269,6 +284,7 @@ export default function Toolbar({
                   disabled={disabled}
                   className={extraTools.some((tool) => tool.id === id) ? "icon-tool-button tool-secondary" : "icon-tool-button"}
                   aria-label={label}
+                  data-tool={id}
                   title={`${label} (Alt + ${key})`}
                   aria-pressed={activeTool === id}
                   aria-keyshortcuts={`Alt+${key}`}
@@ -333,19 +349,26 @@ export default function Toolbar({
                 </button>
               </div>
             </details>
+            <span className="active-tool-name" aria-hidden="true">
+              {tools.find(({ id }) => id === activeTool)?.label}
+            </span>
           </div>
         </div>
       </div>
       <div className="style-dock" role="group" aria-label="Estilo do elemento">
-        <input
-          className="color-swatch"
-          type="color"
-          aria-label="Cor da ferramenta"
-          title={hasFill ? "Cor do contorno" : "Cor da ferramenta"}
-          value={style?.color ?? DEFAULT_DRAWING_COLOR}
-          disabled={disabled || !style}
-          onChange={(event) => onStyleChange({ color: event.target.value })}
-        />
+        {style && !disabled && (
+          <details className="shortcuts palette-menu" key={styleType}>
+            <summary aria-label="Cor da ferramenta" title={hasFill ? "Cor do contorno" : "Cor da ferramenta"}>
+              <span className="fill-preview" style={{ backgroundColor: color }} />
+            </summary>
+            <label className="tool-color">
+              Cor personalizada
+              <input className="color-swatch" type="color" value={color}
+                onChange={(event) => chooseColor(event.target.value)} />
+            </label>
+            <ColorPalette colors={colors} value={color} onPick={chooseColor} />
+          </details>
+        )}
         {mixedColors && (
           <button
             type="button"
@@ -355,26 +378,29 @@ export default function Toolbar({
         )}
         <details className="shortcuts fill-menu" key={hasFill && !disabled ? "fill" : "fill-disabled"}>
           <summary
+            aria-label="Preenchimento"
+            title={style?.noFill ? "Sem preenchimento" : "Preenchimento"}
             aria-disabled={disabled || !hasFill}
             tabIndex={disabled || !hasFill ? -1 : undefined}
             onClick={(event) => {
               if (disabled || !hasFill) event.preventDefault();
             }}
-          >Preenchimento
-            <svg className="menu-symbol" aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-              <path d="m4 6 4 4 4-4" />
-            </svg>
+          >
+            <span className="fill-preview" data-empty={Boolean(style?.noFill)}
+              style={{ backgroundColor: style?.noFill ? "transparent" : fillColor }} />
           </summary>
           <div className="shortcut-list">
             <label className="tool-color">
               Cor do preenchimento
               <input
                 type="color"
-                value={style?.fillColor ?? DEFAULT_FILL}
+                value={fillColor}
                 disabled={disabled || !hasFill}
-                onChange={(event) => onStyleChange({ fillColor: event.target.value, noFill: false })}
+                onChange={(event) => chooseColor(event.target.value, true)}
               />
             </label>
+            {hasFill && !disabled &&
+              <ColorPalette colors={colors} value={fillColor} onPick={value => chooseColor(value, true)} />}
             <button
               type="button"
               disabled={disabled || !hasFill || !style?.noFill}
@@ -388,7 +414,7 @@ export default function Toolbar({
             >Sem preenchimento</button>
           </div>
         </details>
-        <label className="tool-color compact-style tool-font">
+        <label className="tool-color compact-style tool-font" style={{ fontFamily: FONTS[style?.font ?? "system"].stack }}>
           {FONTS[style?.font ?? "system"].label}
           <select
             aria-label="Fonte"

@@ -8,7 +8,8 @@ const LEGACY_REMOVED = SUMMARY_PREFIX + "legacy-removed";
 const TRASH = "trash:";
 const ARCHIVED = "archived:";
 
-export type BoardSummary = { id: string; name: string };
+export type BoardSummary = { id: string; name: string; folder?: string; favorite?: boolean };
+export type Snapshot = { revision: number; saved: number };
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -108,8 +109,26 @@ export async function saveBoard(shapes: Shape[], id = BOARD_KEY): Promise<void> 
         store.transaction.abort();
         return;
       }
+<<<<<<< HEAD
       store.put(shapes, id);
       advanceRevision(store, id);
+=======
+      const versions = store.get("versions:" + id);
+      versions.onsuccess = () => {
+        const list: Snapshot[] = versions.result ?? [];
+        const now = Date.now();
+        if (list.length && now - list[0].saved < 60000) { store.put(shapes, id); return; }
+        const previous = store.get(id);
+        previous.onsuccess = () => {
+          store.put(shapes, id);
+          if (!previous.result || !isShapeList(previous.result)) return;
+          if (list.length >= 5) store.delete("copy:" + id + ":" + list.pop()!.revision);
+          store.put(previous.result, "copy:" + id + ":" + now);
+          store.put([{ saved: now, revision: now }, ...list], "versions:" + id);
+        };
+      };
+
+>>>>>>> origin/main
     };
     return request;
   });
@@ -120,6 +139,7 @@ export async function listLocalBoards(): Promise<BoardSummary[]> {
     store.getAll(IDBKeyRange.bound(SUMMARY_PREFIX, SUMMARY_PREFIX + "\uffff")),
   );
   const boards = rows.filter((row) => row !== true);
+<<<<<<< HEAD
   return rows.includes(true) || boards.some(({ id }) => id === BOARD_KEY)
     ? boards : [{ id: BOARD_KEY, name: "Board principal" }, ...boards];
 }
@@ -146,6 +166,10 @@ export async function importBoards(copies: BoardCopy[]): Promise<BoardSummary[]>
     return store.getKey(boards[0].id);
   });
   return boards;
+=======
+  const main = boards.find(row => row.id === BOARD_KEY);
+  return rows.includes(true) ? boards : [main ?? { id: BOARD_KEY, name: "Board principal" }, ...boards.filter(row => row !== main)];
+>>>>>>> origin/main
 }
 
 export async function createLocalBoard(name: string, shapes: Shape[]): Promise<BoardSummary> {
@@ -154,16 +178,35 @@ export async function createLocalBoard(name: string, shapes: Shape[]): Promise<B
 
 async function changeBoard(id: string, action: (store: IDBObjectStore, board: BoardSummary) => void) {
   await withBoardStore("readwrite", (store) => {
+<<<<<<< HEAD
     const removed = store.get(LEGACY_REMOVED);
     const request = store.get(SUMMARY_PREFIX + id);
     request.onsuccess = () => {
       if (id === BOARD_KEY ? removed.result : !request.result) return store.transaction.abort();
       action(store, request.result ?? { id, name: "Quadro principal" });
+=======
+    const request = store.get(SUMMARY_PREFIX + id);
+    request.onsuccess = () => {
+      const board = request.result ?? (id === BOARD_KEY ? { id, name: "Quadro principal" } : null);
+      if (!board) return;
+      const shapes = store.get(id);
+      shapes.onsuccess = () => {
+        if (id === BOARD_KEY && shapes.result === undefined) {
+          const removed = store.get(LEGACY_REMOVED);
+          removed.onsuccess = () => { if (!removed.result) store.put([], "trash-data:" + id); };
+        } else store.put(shapes.result, "trash-data:" + id);
+        store.put(board, "trash:" + id);
+        store.delete(id);
+        if (id === BOARD_KEY) store.put(true, LEGACY_REMOVED);
+        store.delete(SUMMARY_PREFIX + id);
+      };
+>>>>>>> origin/main
     };
     return request;
   });
 }
 
+<<<<<<< HEAD
 export function renameLocalBoard(id: string, name: string) {
   if (!name.trim() || name.length > 100) throw new Error("Nome inválido.");
   return changeBoard(id, (store, board) => store.put({ ...board, name: name.trim() }, SUMMARY_PREFIX + id));
@@ -222,4 +265,39 @@ export async function snapshotBoards(): Promise<BoardCopy[]> {
     return rows;
   });
   return copies;
+=======
+export const listTrash = (): Promise<BoardSummary[]> =>
+  withBoardStore("readonly", store => store.getAll(IDBKeyRange.bound("trash:", "trash:\uffff")));
+export const versions = (id: string): Promise<Snapshot[]> =>
+  withBoardStore<Snapshot[]>("readonly", store => store.get("versions:" + id)).then(rows => rows ?? []);
+
+export async function restoreLocalBoard(id: string) {
+  await withBoardStore("readwrite", store => {
+    const metadata = store.get("trash:" + id);
+    metadata.onsuccess = () => {
+      if (!metadata.result) return;
+      const request = store.get("trash-data:" + id);
+      request.onsuccess = () => {
+        if (!isShapeList(request.result)) return store.transaction.abort();
+        store.add(request.result, id);
+        store.add(metadata.result, SUMMARY_PREFIX + id);
+        if (id === BOARD_KEY) store.delete(LEGACY_REMOVED);
+        store.delete("trash:" + id);
+        store.delete("trash-data:" + id);
+      };
+    };
+    return metadata;
+  });
+}
+
+export async function updateLocalBoard(board: BoardSummary) {
+  await withBoardStore("readwrite", store => {
+    const metadata = store.getKey(board.id === BOARD_KEY ? LEGACY_REMOVED : SUMMARY_PREFIX + board.id);
+    metadata.onsuccess = () => {
+      if (board.id === BOARD_KEY ? !!metadata.result : !metadata.result) return store.transaction.abort();
+      store.put(board, SUMMARY_PREFIX + board.id);
+    };
+    return metadata;
+  });
+>>>>>>> origin/main
 }

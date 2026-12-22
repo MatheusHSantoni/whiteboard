@@ -1,0 +1,42 @@
+.lesson {
+  position:fixed; bottom:var(--edge,12px); right:var(--edge,12px); z-index:7;
+  color:var(--editor-text,#232d4d); font-size:14px;
+}
+.lesson-panel,.lesson-controls,.lesson-map {
+  background:var(--editor-surface,white); border:1px solid var(--editor-border,#dcd9ee);
+  border-radius:14px; box-shadow:0 4px 18px #1d164a14;
+}
+.lesson-controls,.lesson-row,.lesson form,.lesson header,.lesson label {
+  display:flex; align-items:center; justify-content:space-between; gap:6px;
+}
+.lesson-controls { padding:4px; width:fit-content; margin-left:auto; }
+.lesson button,.lesson input,.lesson select {
+  border:1px solid var(--editor-border,#dedaf2); border-radius:9px; min-height:40px;
+  padding:7px 10px; background:var(--editor-surface,white);color:inherit;
+  font:inherit; min-width:0; overflow-wrap:anywhere;
+}
+.lesson button,.lesson summary {cursor:pointer;font-weight:550}
+.lesson button:hover,.lesson button[aria-pressed=true] {background:var(--editor-hover,#efebff)}
+.lesson button.lesson-main {background:#5639ce;color:white;padding-inline:16px}
+.lesson-panel {padding:14px; width:min(344px,calc(100vw - 20px)); max-height:calc(100dvh - 94px); overflow:auto; margin-bottom:8px; display:grid;gap:12px}
+.lesson-panel header button {border:0;font-size:20px}
+.lesson-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px}
+.lesson details {border-top:1px solid var(--editor-border,#dddbea)}
+.lesson summary {padding-block:12px}
+.lesson-row,.lesson form {margin-top:6px}
+.lesson input,.lesson-row button:first-child {flex:1}
+.lesson-map {display:block; margin:0 0 8px auto; cursor:crosshair}
+.lesson-stage {position:fixed;inset:0;z-index:6;touch-action:none;cursor:crosshair}
+.lesson-stage span {position:absolute;left:-6px;top:-6px;width:12px;height:12px;border-radius:50%;background:#ff244b;box-shadow:0 0 10px 4px #ff335599;opacity:0}
+.board-editor:has(.lesson-stage[data-present=true]) :is(.app-header,.toolbar,.zoom-controls,.instructions,.selection-announcement){display:none}
+@media(max-width:520px){
+  .lesson button.lesson-main {padding-inline:9px}
+  .lesson-controls:has(button[title]) button[title] {position:fixed;right:10px;bottom:70px}
+  .lesson-panel {margin-bottom:48px;max-height:calc(100dvh - 138px)}
+}
+
+@media (max-width: 329px) {
+  .lesson:has(.lesson-main) { bottom: 72px; }
+  .lesson-controls:has(.lesson-main) button[title] { position: static; }
+  .lesson:has(.lesson-main) .lesson-panel { margin-bottom: 8px; max-height: calc(100dvh - 150px); }
+}

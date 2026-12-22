@@ -1,3 +1,6 @@
+@import "./components/Toolbar/theme.css";
+@import "./components/Toolbar/toolbar.css";
+
 @font-face {
   font-family: Caveat;
   src: url("./assets/Caveat.ttf") format("truetype");
@@ -7,7 +10,7 @@
 }
 
 :root {
-  color: #222d49;
+  color: var(--editor-text);
   background: #f5f6fb;
   font-family: system-ui, -apple-system, sans-serif;
 }
@@ -42,7 +45,7 @@ body { margin: 0; }
 .board-header-controls { margin-inline-start: auto; }
 
 .board-surface {
-  color: #293452;
+  color: var(--editor-text);
   font-size: 0.875rem;
 }
 
@@ -62,7 +65,7 @@ body { margin: 0; }
   height: 15px;
   border: 2px solid #2563eb;
   border-radius: 50%;
-  background: #fff;
+  background: var(--editor-surface);
 }
 
 .board-surface input::-moz-range-thumb {
@@ -70,7 +73,7 @@ body { margin: 0; }
   height: 11px;
   border: 2px solid #2563eb;
   border-radius: 50%;
-  background: #fff;
+  background: var(--editor-surface);
 }
 
 .board-surface span {
@@ -88,16 +91,13 @@ h1 {
 p { margin: 0; }
 
 .save-status, .instructions {
-  color: #57627c;
+  color: var(--editor-muted);
   font-size: 0.875rem;
 }
 
 
 /* The canvas fills the viewport. Floating controls never resize the drawing area. */
 .board-editor {
-  --editor-border: #e0dde7;
-  --editor-hover: #f0edf6;
-  --editor-shadow: 0 2px 8px #29213e12, 0 1px 2px #29213e08;
   --edge: 10px;
   --toolbar-top: 58px;
   --panel-top: calc(var(--toolbar-top) + 56px);
@@ -114,7 +114,11 @@ p { margin: 0; }
 }
 
 .board-area { display: flex; }
+<<<<<<< HEAD
 .board-area:focus-visible { outline: 2px solid #2563eb; outline-offset: -2px; }
+=======
+.board-area:focus-visible { outline: 2px solid var(--editor-accent); outline-offset: -2px; }
+>>>>>>> origin/main
 .toolbar { display: contents; }
 
 .board-editor > :is(.message, [role="status"]) {
@@ -124,7 +128,7 @@ p { margin: 0; }
   padding: 10px 14px;
   border: 1px solid var(--editor-border);
   border-radius: 10px;
-  background: white;
+  background: var(--editor-surface);
   box-shadow: var(--editor-shadow);
 }
 
@@ -144,7 +148,7 @@ p { margin: 0; }
   padding: 5px;
   border: 1px solid var(--editor-border);
   border-radius: 12px;
-  background: white;
+  background: var(--editor-surface);
   box-shadow: var(--editor-shadow);
 }
 
@@ -202,7 +206,7 @@ p { margin: 0; }
   padding: 16px;
   border: 1px solid var(--editor-border);
   border-radius: 12px;
-  background: white;
+  background: var(--editor-surface);
   box-shadow: 0 6px 18px #29213e14;
 }
 
@@ -224,8 +228,8 @@ p { margin: 0; }
   justify-content: space-between;
   padding: 8px;
   border-radius: 8px;
-  background: #f2efff;
-  color: #432d8a;
+  background: var(--editor-active);
+  color: var(--editor-accent);
   font-size: 0.875rem;
   overflow-wrap: anywhere;
 }
@@ -278,14 +282,17 @@ p { margin: 0; }
 .board-library summary .menu-symbol { margin-inline-end: 4px; }
 .board-new-suffix { margin-inline-start: 0.25em; }
 .board-editor .app-header .board-library > details > summary {
+<<<<<<< HEAD
   color: #1746ad;
   background: #edf4ff;
+=======
+  color: var(--editor-accent);
+  background: var(--editor-active);
+>>>>>>> origin/main
   font-weight: 600;
 }
 .board-editor .app-header .board-library > details[open] > summary,
-.board-editor .app-header .board-library > details > summary:hover { background: #e6deff; }
-.fill-menu summary { gap: 8px; justify-content: space-between; }
-.fill-menu[open] summary .menu-symbol { rotate: 180deg; }
+.board-editor .app-header .board-library > details > summary:hover { background: var(--editor-hover); }
 .board-surface .surface-label { min-width: auto; }
 .board-actions { position: relative; z-index: 5; }
 
@@ -301,7 +308,7 @@ p { margin: 0; }
   padding: 6px;
   border: 1px solid var(--editor-border);
   border-radius: 10px;
-  background: #fff;
+  background: var(--editor-surface);
   box-shadow: 0 6px 18px #29213e14;
 }
 
@@ -319,7 +326,7 @@ p { margin: 0; }
 }
 
 .board-action-list button { border-color: transparent; text-align: start; }
-.board-action-list .delete-board { color: #982939; }
+.board-action-list .delete-board { color: var(--editor-warning); }
 
 
 /* Keep the menus within their movable parent, including at either end of the track. */
@@ -352,7 +359,7 @@ p { margin: 0; }
 }
 
 .tool-dock .icon-tool-button :is(img, svg) { width: 20px; height: 20px; }
-.tool-dock .dock-grip { min-width: 26px; padding-inline: 2px; color: #6b647c; cursor: grab; touch-action: none; }
+.tool-dock .dock-grip { min-width: 26px; padding-inline: 2px; color: var(--editor-muted); cursor: grab; touch-action: none; }
 .dock-grip:active { cursor: grabbing; }
 .more-tools { display: none; }
 
@@ -369,14 +376,12 @@ p { margin: 0; }
   max-width: min(236px, 100% - 2 * var(--edge));
 }
 
-.style-dock:not(:has(> input:enabled, > button:enabled, > label :enabled, > .fill-menu > summary[aria-disabled="false"])),
+.style-dock:not(:has(> .palette-menu, > button:enabled, > label :enabled, > .fill-menu > summary[aria-disabled="false"])),
 .style-dock > :is(input:disabled, label:has(:disabled), button:disabled, .fill-menu:has(summary[aria-disabled="true"])) {
   display: none;
 }
 
 .style-dock > .tool-color { justify-content: space-between; gap: 4px; }
-.style-dock .fill-menu { flex: 1; }
-.style-dock .fill-menu[open] { flex-basis: 100%; }
 .style-dock .fill-menu .shortcut-list {
   display: grid;
   gap: 6px;
@@ -412,9 +417,9 @@ p { margin: 0; }
   width: 36px;
   height: 36px;
   padding: 4px;
-  border: 1px solid #d7dbea;
+  border: 1px solid var(--editor-border);
   border-radius: 8px;
-  background: #fff;
+  background: var(--editor-surface);
   cursor: pointer;
 }
 
@@ -425,10 +430,10 @@ p { margin: 0; }
 
 button {
   padding: 8px 12px;
-  border: 1px solid #d7dbea;
+  border: 1px solid var(--editor-border);
   border-radius: 8px;
   color: inherit;
-  background: #fff;
+  background: var(--editor-surface);
   font: inherit;
   cursor: pointer;
 }
@@ -439,7 +444,11 @@ button:disabled {
 }
 
 button:focus-visible {
+<<<<<<< HEAD
   outline: 2px solid #2563eb;
+=======
+  outline: 2px solid var(--editor-accent);
+>>>>>>> origin/main
   outline-offset: 2px;
 }
 
@@ -451,8 +460,13 @@ button:focus-visible {
 
 .toolbar button[aria-pressed="true"] {
   border-color: #b9a9ee;
+<<<<<<< HEAD
   color: #1746ad;
   background: #e6efff;
+=======
+  color: var(--editor-accent);
+  background: var(--editor-active);
+>>>>>>> origin/main
 }
 
 .tool-icon {
@@ -466,9 +480,9 @@ button:focus-visible {
   align-items: center;
   gap: 8px;
   padding: 4px 10px;
-  border: 1px solid #d7dbea;
+  border: 1px solid var(--editor-border);
   border-radius: 8px;
-  background: #fff;
+  background: var(--editor-surface);
 }
 
 .tool-color input {
@@ -512,7 +526,11 @@ button:focus-visible {
 }
 
 .compact-style:focus-within {
+<<<<<<< HEAD
   outline: 2px solid #2563eb;
+=======
+  outline: 2px solid var(--editor-accent);
+>>>>>>> origin/main
   outline-offset: 2px;
 }
 
@@ -523,9 +541,9 @@ button:focus-visible {
 
 .shortcuts summary {
   padding: 8px 12px;
-  border: 1px solid #d7dbea;
+  border: 1px solid var(--editor-border);
   border-radius: 8px;
-  background: #fff;
+  background: var(--editor-surface);
   cursor: pointer;
 }
 
@@ -547,7 +565,7 @@ button:focus-visible {
   padding: 10px;
   border: 1px solid var(--editor-border);
   border-radius: 12px;
-  background: #fff;
+  background: var(--editor-surface);
   box-shadow: 0 8px 26px #222d4922;
   font-size: 0.875rem;
 }
@@ -564,7 +582,7 @@ button:focus-visible {
 
 .shortcut-list .shortcut-category {
   font-weight: 650;
-  color: #56467d;
+  color: var(--editor-accent);
   padding: 6px 0;
 }
 
@@ -578,8 +596,8 @@ button:focus-visible {
   white-space: nowrap;
   font-family: inherit;
   font-size: 0.8125rem;
-  color: #574e69;
-  background: #f6f4fa;
+  color: var(--editor-muted);
+  background: var(--editor-hover);
   border-radius: 5px;
   padding: 2px 5px;
 }
@@ -612,11 +630,11 @@ button:focus-visible {
   left: 50%;
   translate: -50%;
   width: max-content;
-  max-width: calc(100% - 520px);
+  max-width: calc(100% - 650px);
   text-align: center;
   padding: 5px 10px;
   border-radius: 8px;
-  background: #fffffff5;
+  background: var(--editor-surface);
   box-shadow: 0 1px 4px #29213e10;
   font-size: 0.8125rem;
   line-height: 1.45;
@@ -653,14 +671,19 @@ button:focus-visible {
   padding: 5px 9px;
   border: 1px solid #d7cef9;
   border-radius: 8px;
+<<<<<<< HEAD
   background: #f4f0ff;
   color: #1746ad;
+=======
+  background: var(--editor-active);
+  color: var(--editor-accent);
+>>>>>>> origin/main
   font-size: 0.75rem;
   font-weight: 600;
 }
 
 .quadro[data-surface="dark"] .text-editor { caret-color: #fff; }
-.quadro[data-surface="dark"] .text-format { color: #293452; }
+.quadro[data-surface="dark"] .text-format { color: var(--editor-text); }
 
 .quadro--rectangle, .quadro--circle, .quadro--arrow, .quadro--line { cursor: crosshair; }
 .quadro--text { cursor: text; }
@@ -670,7 +693,7 @@ button:focus-visible {
 
 .inline-text-editor {
   position: absolute;
-  color: #293452;
+  color: var(--editor-text);
   font: 20px/1 system-ui, sans-serif;
 }
 
@@ -707,8 +730,8 @@ button:focus-visible {
   gap: 4px;
   align-items: center;
   padding: 4px;
-  background: white;
-  border: 1px solid #d7dbea;
+  background: var(--editor-surface);
+  border: 1px solid var(--editor-border);
   border-radius: 8px;
   font: 12px system-ui, sans-serif;
 }
@@ -730,7 +753,7 @@ button:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  color: #92293b;
+  color: var(--editor-warning);
 }
 
 .board-library {
@@ -750,7 +773,7 @@ button:focus-visible {
 .board-library :is(select, input) {
   max-width: 100%;
   padding: 6px;
-  border: 1px solid #d7dbea;
+  border: 1px solid var(--editor-border);
   border-radius: 6px;
   font: inherit;
 }
@@ -767,7 +790,7 @@ button:focus-visible {
 .board-dialog {
   max-width: min(26rem, calc(100vw - 2rem));
   padding: 1.25rem;
-  border: 1px solid #d9dce6;
+  border: 1px solid var(--editor-border);
   border-radius: 12px;
 }
 
@@ -787,7 +810,11 @@ button:focus-visible {
 .tool-dock-primary > details[open] > summary { background: var(--editor-hover); }
 
 .board-editor :is(summary, input, select):focus-visible {
+<<<<<<< HEAD
   outline: 2px solid #2563eb;
+=======
+  outline: 2px solid var(--editor-accent);
+>>>>>>> origin/main
   outline-offset: 2px;
 }
 
@@ -817,7 +844,8 @@ button:focus-visible {
   .selection-announcement { top: auto; bottom: 70px; }
 
   .board-editor .instructions {
-    left: 252px;
+    left: var(--edge);
+    bottom: 72px;
     right: var(--edge);
     translate: none;
     width: auto;
@@ -859,7 +887,7 @@ button:focus-visible {
     grid-template-columns: minmax(0, 1fr) auto auto 44px;
     gap: 4px;
     padding: 4px;
-    background: white;
+    background: var(--editor-surface);
     border: 1px solid var(--editor-border);
     border-radius: 12px;
     box-shadow: var(--editor-shadow);
@@ -929,8 +957,13 @@ button:focus-visible {
   }
 
   .more-tools:has(button[aria-pressed="true"]) > summary {
+<<<<<<< HEAD
     color: #1746ad;
     background: #e6efff;
+=======
+    color: var(--editor-accent);
+    background: var(--editor-active);
+>>>>>>> origin/main
   }
 
   .tool-dock { width: min(100%, 350px); }
@@ -964,8 +997,8 @@ button:focus-visible {
 
 @media (min-width: 520px) and (max-height: 480px) {
   .board-editor .instructions {
-    bottom: var(--edge);
-    left: 262px;
+    left: var(--edge);
+    bottom: 72px;
     right: var(--edge);
     width: auto;
     max-width: none;

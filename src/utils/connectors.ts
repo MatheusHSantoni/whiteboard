@@ -80,13 +80,15 @@ export function resizeConnectedShape(shapes: Shape[], id: string, update: (shape
 }
 
 export function moveConnectedShapes(shapes: Shape[], ids: string[], delta: Point): Shape[] {
-  const moving = new Set(ids);
+  const moving = new Set(expandSelection(shapes, ids));
+  for (const shape of shapes) if (shape.locked) moving.delete(shape.id);
   const targets = new Set(shapes.filter((shape) => !isConnector(shape)).map(({ id }) => id));
   const movingTexts = new Set(shapes.filter((shape) => shape.type === "text" && moving.has(shape.id)).map(({ id }) => id));
   const follows = (owner: string, target?: string) =>
     moving.has(target && targets.has(target) ? target : owner);
 
   return shapes.map((shape) => {
+    if (shape.locked) return shape;
     if (!isConnector(shape)) {
       const followsText = shape.type === "marker" && shape.textTarget && movingTexts.has(shape.textTarget);
       return moving.has(shape.id) || followsText ? { ...shape, x: shape.x + delta.x, y: shape.y + delta.y } : shape;
@@ -102,5 +104,68 @@ export function moveConnectedShapes(shapes: Shape[], ids: string[], delta: Point
       x: shape.x + shape.dx + (moveEnd ? delta.x : 0),
       y: shape.y + shape.dy + (moveEnd ? delta.y : 0),
     });
+  });
+}
+
+export function expandSelection(shapes: Shape[], ids: string[]): string[] {
+  if (!ids.length) return ids;
+  const selected = new Set(ids);
+  const groups = new Set<string>();
+  for (const shape of shapes) {
+    if (shape.groupId && selected.has(shape.id)) groups.add(shape.groupId);
+  }
+  if (!groups.size) return ids;
+  return shapes.filter(s => selected.has(s.id) || (s.groupId && groups.has(s.groupId))).map(s => s.id);
+}
+
+function dimensions(shape: Shape) {
+  switch (shape.type) {
+    case "square": return [shape.size, shape.size];
+    case "circle": return [shape.radius, shape.radius];
+    case "rectangle": case "image": return [shape.width, shape.height];
+    case "text": return [shape.width ?? 280, shape.fontSize ?? 20];
+    default: return [1, 1];
+  }
+}
+
+function rotate(point: Point, degrees: number) {
+  const radians = degrees * Math.PI / 180;
+  const c = Math.cos(radians), s = Math.sin(radians);
+  return { x: c * point.x - s * point.y, y: s * point.x + c * point.y };
+}
+
+// Preserve each endpoint in the local coordinates of its target.
+export function transformTarget(shapes: Shape[], id: string, update: (shape: Shape) => Shape) {
+  const before = shapes.find(shape => shape.id === id);
+  if (!before || before.locked) return shapes;
+  const after = update(before);
+  const [w, h] = dimensions(before);
+  const [width, height] = dimensions(after);
+  const anchor = (point: Point) => {
+    const local = rotate({ x: point.x - before.x, y: point.y - before.y }, -(before.rotation ?? 0));
+    const scaled = rotate({ x: local.x * width / w, y: local.y * height / h }, after.rotation ?? 0);
+    return { x: after.x + scaled.x, y: after.y + scaled.y };
+  };
+  return shapes.map(shape => {
+    if (shape.id === id) return after;
+    if (!isConnector(shape) || shape.locked || (shape.startTarget !== id && shape.endTarget !== id)) return shape;
+    const end = { x: shape.x + shape.dx, y: shape.y + shape.dy };
+    return setConnectorPoints(shape, shape.startTarget === id ? anchor(shape) : shape,
+      shape.endTarget === id ? anchor(end) : end);
+  });
+}
+
+export function duplicateShapes(shapes: Shape[], offset: number): Shape[] {
+  const ids = new Map(shapes.map(shape => [shape.id, crypto.randomUUID()]));
+  const groups = new Map<string,string>();
+  return shapes.map(shape => {
+    if (shape.groupId && !groups.has(shape.groupId)) groups.set(shape.groupId, crypto.randomUUID());
+    return {
+      ...updateShapeTargets(shape, id => ids.get(id)),
+      id: ids.get(shape.id)!,
+      groupId: shape.groupId && groups.get(shape.groupId),
+      x: shape.x + offset,
+      y: shape.y + offset,
+    };
   });
 }

@@ -53,7 +53,7 @@ export default function BoardImage({ shape, selected, onResize }: BoardImageProp
           ref={transformer}
           enabledAnchors={["bottom-right"]}
           borderEnabled={false}
-          anchorFill="#5b38db"
+          anchorFill="#2563eb"
           anchorStroke="#fff"
           anchorStrokeWidth={2}
           anchorCornerRadius={8}

@@ -1,0 +1,26 @@
+.selection-menu {
+  position: fixed;
+  margin: 0;
+  width: min(248px, 100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  padding: 6px;
+  color: #222d49;
+  border: 1px solid var(--editor-border);
+  border-radius: 10px;
+  box-shadow: 0 6px 18px #29213e22;
+}
+.selection-menu::backdrop { background: transparent; }
+.selection-menu button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  min-height: 36px;
+  border: none;
+  padding: 6px 10px;
+  font-size: 0.875rem;
+}
+.selection-menu button:hover { background: var(--editor-hover); }
+.selection-menu hr { border: none; border-top: 1px solid var(--editor-border); margin: 4px; }
+.selection-menu kbd { color: #57627c; font-size: 0.75rem; }
+@media (pointer: coarse) { .selection-menu button { min-height: 44px; } }

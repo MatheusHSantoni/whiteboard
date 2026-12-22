@@ -1,6 +1,14 @@
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
+async function setToolColor(page, value) {
+  const swatch = page.getByLabel("Cor da ferramenta");
+  await swatch.click();
+  await expect(page.locator(".palette-menu").getByLabel("Cores sugeridas")).toBeVisible();
+  await page.getByLabel("Cor personalizada").fill(value);
+  await swatch.click();
+}
+
 async function drag(page, canvas, start, end) {
   const bounds = await canvas.boundingBox();
   await page.mouse.move(bounds.x + start.x, bounds.y + start.y);
@@ -52,6 +60,65 @@ test("transfere a edição para a aba mais nova e mantém os formatos de exporta
   await page.getByRole("button", { name: "Quadro (JSON)" }).click();
   const backup = JSON.parse(await readFile(await (await backupDownload).path(), "utf8"));
   expect(backup.shapes).toHaveLength(1);
+});
+
+test("laser sobre a nota e edição com um clique na área vazia", async ({ page }) => {
+  await page.goto("/");
+  const tools = page.getByRole("button", { name: "Tools", exact: true });
+  const menu = page.getByRole("region", { name: "Tools" });
+  await tools.click();
+  await menu.getByRole("button", { name: "Nota adesiva" }).click();
+  await expect.poll(() => page.evaluate(savedShapes)).toHaveLength(2);
+  const [paper] = await page.evaluate(savedShapes);
+  const stage = await page.locator(".board-stage canvas").first().boundingBox();
+  const x = stage.x + paper.x, y = stage.y + paper.y;
+  const input = page.getByLabel("Texto do elemento");
+  await tools.click();
+  await menu.getByRole("button", { name: "Ponteiro laser" }).click();
+  await page.mouse.click(x + 50, y + 50);
+  await expect(page.locator(".lesson-stage span")).toHaveCSS("opacity", "1");
+  await expect(input).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.mouse.click(x + paper.width - 8, y + paper.height - 8);
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("");
+  const longText = Array.from({ length: 14 }, (_, i) => "Linha " + i).join("\n");
+  await input.fill(longText);
+  await input.press("Enter");
+  const height = () => page.evaluate(savedShapes).then(items => items[0].height);
+  await expect.poll(height).toBeGreaterThan(paper.height);
+  await page.reload();
+  await expect(page.getByRole("status")).toHaveText("Salvo neste navegador");
+  await page.locator(".board-stage canvas").first().click({ position: { x: paper.x + 30, y: paper.y + 26 } });
+  await expect(input).toHaveValue(longText);
+  await input.fill("Resumo");
+  await input.press("Enter");
+  await expect.poll(height).toBeLessThan(paper.height);
+  await page.keyboard.press("Control+z");
+  await expect.poll(height).toBeGreaterThan(paper.height);
+  await expect.poll(() => page.evaluate(savedShapes)).toMatchObject([{}, { text: longText }]);
+});
+
+test("Alt+N preserva texto digitado igual à dica e permite arrastar e cancelar", async ({ page }) => {
+  await page.goto("/");
+  const canvas = page.locator(".board-stage canvas").first();
+  await canvas.waitFor();
+  const input = page.getByLabel("Texto do elemento");
+  await page.keyboard.press("Alt+n");
+  await canvas.click({ position: { x: 350, y: 200 } });
+  await input.fill("Minha nota");
+  await input.press("Enter");
+  await drag(page, canvas, { x: 365, y: 270 }, { x: 465, y: 320 });
+  await expect(input).toHaveCount(0);
+  await expect.poll(() => page.evaluate(savedShapes)).toMatchObject([
+    { x: 450, y: 250 }, { text: "Minha nota", x: 462, y: 262 },
+  ]);
+  await canvas.click({ position: { x: 550, y: 320 } });
+  await expect(input).toHaveValue("Minha nota");
+  await input.fill("Cancelar");
+  await input.press("Escape");
+  await canvas.click({ position: { x: 550, y: 320 } });
+  await expect(input).toHaveValue("Minha nota");
 });
 
 function savedShapes() {
@@ -139,9 +206,9 @@ test("mantém a lousa ampla e abre as opções do quadro pelo menu", async ({ pa
   const styleBox = await styles.boundingBox();
   const drawingBox = await tools.locator(".drawing-tools").boundingBox();
   expect(drawingBox.x + drawingBox.width).toBeLessThan(styleBox.x);
-  expect(styleBox.x + styleBox.width).toBeLessThanOrEqual(canvasBox.width);
-  expect(toolsBox.x + toolsBox.width / 2).toBeCloseTo(canvasBox.width / 2, 0);
-  expect(canvasBox).toEqual({ x: 0, y: 0, ...page.viewportSize() });
+  expect(styleBox.x + styleBox.width).toBeLessThanOrEqual(canvasBox.x + canvasBox.width);
+  expect(toolsBox.x + toolsBox.width).toBeLessThanOrEqual(canvasBox.x);
+  expect(canvasBox.height).toBeGreaterThan(page.viewportSize().height * 0.8);
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.keyboard.press("Alt+v");
@@ -178,38 +245,22 @@ test("mantém a lousa ampla e abre as opções do quadro pelo menu", async ({ pa
   await expect(canvas).toHaveCSS("background-image", /radial-gradient/);
 });
 
-test("desliza a barra apenas na faixa superior, sem ultrapassar a página", async ({ page }) => {
+test("modo foco e busca de ferramentas", async ({ page }) => {
   await page.goto("/");
+  await expect(page.getByRole("status")).toHaveText("Salvo neste navegador");
   const dock = page.locator(".tool-dock");
-  const grip = page.getByRole("button", { name: "Mover barra de ferramentas" });
-  const track = await page.locator(".tool-dock-track").boundingBox();
-  await page.keyboard.press("Alt+s");
-  const initial = await dock.boundingBox();
-  const styles = page.getByRole("group", { name: "Estilo do elemento" });
-  const initialStyle = await styles.boundingBox();
-  const canvas = page.getByRole("region", { name: "Área de desenho" });
-  const dropY = (await canvas.boundingBox()).y + 120;
-
-  for (const fraction of [0.5, 1, 0]) {
-    const handle = await grip.boundingBox();
-    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
-    await page.mouse.down();
-    const dropX = fraction === 1 ? track.x + track.width - 1 : track.x + track.width * fraction;
-    await page.mouse.move(dropX, dropY, { steps: 5 });
-    await page.mouse.up();
-
-    const position = await dock.boundingBox();
-    expect(await styles.boundingBox()).toEqual(initialStyle);
-    expect(position.y).toBe(initial.y);
-    expect(position.x).toBeGreaterThanOrEqual(track.x - 1);
-    expect(position.x + position.width).toBeLessThanOrEqual(track.x + track.width + 1);
-    if (fraction === 1) expect(position.x + position.width).toBeCloseTo(track.x + track.width, 0);
-    if (fraction === 0) expect(position.x).toBeCloseTo(track.x, 0);
-    if (fraction === 0.5) expect(position.x).toBeGreaterThan(initial.x);
-  }
-  await grip.press("ArrowRight");
-  expect((await dock.boundingBox()).x).toBeGreaterThan(track.x);
-  expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth)).toBe(1280);
+  await page.keyboard.press("f");
+  await expect(dock).toBeHidden();
+  await expect(page.locator(".quadro")).toHaveCSS("width", page.viewportSize().width + "px");
+  await page.keyboard.press("/");
+  const field = page.getByRole("textbox", { name: "Buscar ferramenta" });
+  await field.fill("lapis");
+  await field.press("Enter");
+  await expect(page.locator(".quadro--pencil")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dock).toBeVisible();
+  await page.getByRole("button", { name: "Tema escuro" }).click();
+  await expect(page.locator(".board-editor")).toHaveAttribute("data-night", "true");
 });
 
 test("salva automaticamente desenhos e edições e recupera após recarregar", async ({ page }) => {
@@ -224,13 +275,13 @@ test("salva automaticamente desenhos e edições e recupera após recarregar", a
   const shortcutList = page.locator("dl.shortcut-list");
   await expect(shortcutList).toBeVisible();
   await expect(shortcutList.locator("kbd")).toHaveText([
-    "Alt + V", "Alt + H", "Alt + S", "Alt + C", "Alt + A", "Alt + L", "Alt + P", "Alt + M", "Alt + B", "Alt + T", "Ctrl + arrastar", "Shift + clique", "+ / −", "Ctrl + Z", "Ctrl + Y", "Ctrl + C", "Ctrl + V", "Delete", "Enter", "Ctrl + Shift + 7", "Ctrl + Shift + 8", "Ctrl + Shift + 9", "Shift + Enter", "Ctrl + B", "Esc",
+    "Alt + V", "Alt + H", "Alt + S", "Alt + D", "Alt + C", "Alt + A", "Alt + L", "Alt + P", "Alt + M", "Alt + B", "Alt + T", "Alt + N", "Ctrl + arrastar", "Shift + clique", "+ / −", "Ctrl + Z", "Ctrl + Y", "Ctrl + C", "Ctrl + V", "Delete", "Enter", "Ctrl + Shift + 7", "Ctrl + Shift + 8", "Ctrl + Shift + 9", "Shift + Enter", "Ctrl + B", "Esc",
   ]);
   await page.keyboard.press("Enter");
   await expect(shortcutList).toBeHidden();
   await shortcuts.click();
   await expect(shortcutList).toBeVisible();
-  await canvas.click({ position: { x: 20, y: 120 } });
+  await canvas.click({ position: { x: 640, y: 360 } });
   await expect(shortcutList).toBeHidden();
 
   await page.getByRole("button", { name: "Diminuir zoom" }).click();
@@ -270,7 +321,7 @@ test("salva automaticamente desenhos e edições e recupera após recarregar", a
     await expect(control).toBeHidden();
   }
   await page.keyboard.press("Alt+s");
-  await color.fill("#dc2638");
+  await setToolColor(page, "#dc2638");
   await expect(page.getByText("Clique e arraste para desenhar um retângulo.")).toBeVisible();
   await drag(page, canvas, { x: 45, y: 50 }, { x: 105, y: 105 });
 
@@ -278,14 +329,14 @@ test("salva automaticamente desenhos e edições e recupera após recarregar", a
   await expect(shortcutList.getByRole("button", { name: "Retângulo" })).toHaveAttribute("aria-pressed", "true");
   await shortcutList.getByRole("button", { name: "Seta" }).click();
   await expect(shortcutList).toBeHidden();
-  await expect(color).toHaveValue("#293452");
-  await color.fill("#16805c");
+  await expect(page.getByLabel("Cor personalizada")).toHaveValue("#293452");
+  await setToolColor(page, "#16805c");
   await drag(page, canvas, { x: 150, y: 90 }, { x: 215, y: 90 });
 
   await page.keyboard.press("Alt+s");
-  await expect(color).toHaveValue("#dc2638");
+  await expect(page.getByLabel("Cor personalizada")).toHaveValue("#dc2638");
   await page.keyboard.press("Alt+t");
-  await color.fill("#6337c7");
+  await setToolColor(page, "#6337c7");
   await canvas.click({ position: { x: 75, y: 180 } });
   const editor = page.getByRole("textbox", { name: "Texto do elemento" });
   await expect(editor).toBeFocused();
@@ -314,9 +365,9 @@ test("salva automaticamente desenhos e edições e recupera após recarregar", a
   await page.reload();
   await expect(page.getByRole("status")).toHaveText("Salvo neste navegador");
   await drag(page, canvas, { x: 65, y: 95 }, { x: 95, y: 95 });
-  await expect(color).toHaveValue("#dc2638");
-  await color.fill("#214bd5");
-  const fillMenu = page.getByText("Preenchimento", { exact: true });
+  await expect(page.getByLabel("Cor personalizada")).toHaveValue("#dc2638");
+  await setToolColor(page, "#214bd5");
+  const fillMenu = page.getByLabel("Preenchimento", { exact: true });
   await fillMenu.click();
   await page.getByLabel("Cor do preenchimento").fill("#ffec9a");
   await fillMenu.click();
@@ -401,7 +452,7 @@ test("desenha, salva e seleciona um círculo após recarregar", async ({ page })
   const canvas = page.locator("canvas").first();
 
   await page.keyboard.press("Alt+c");
-  const fillMenu = page.getByText("Preenchimento", { exact: true });
+  const fillMenu = page.getByLabel("Preenchimento", { exact: true });
   const fill = page.getByLabel("Cor do preenchimento");
   await drag(page, canvas, { x: 100, y: 100 }, { x: 130, y: 140 });
   await expect.poll(() => page.evaluate(savedShapes)).toEqual([
@@ -467,9 +518,13 @@ test("redimensiona uma imagem e curva uma seta", async ({ page }) => {
   await input.setInputFiles({ name: "imagem.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
   await expect(page.getByText(/Arraste a alça/)).toBeVisible();
   await expect.poll(() => canvas.evaluate((node) =>
-    node.getContext("2d").getImageData(40, 40, 1, 1).data[3],
+    node.getContext("2d").getImageData(node.width / 2, node.height / 2, 1, 1).data[3],
   )).toBeGreaterThan(0);
-  await drag(page, canvas, { x: 112, y: 92 }, { x: 152, y: 122 });
+  await expect.poll(() => page.evaluate(savedShapes)).toEqual([
+    expect.objectContaining({ type: "image", width: 80, height: 60 }),
+  ]);
+  const [image] = await page.evaluate(savedShapes);
+  await drag(page, canvas, { x: image.x + 80, y: image.y + 60 }, { x: image.x + 120, y: image.y + 90 });
 
   await page.keyboard.press("Alt+a");
   await drag(page, canvas, { x: 180, y: 100 }, { x: 280, y: 100 });
@@ -538,7 +593,7 @@ test("seleciona formas sem preenchimento pelo interior e setas perto do traço",
   await drag(page, canvas, { x: 20, y: 55 }, { x: 325, y: 140 });
   const color = page.getByLabel("Cor da ferramenta");
   await expect(color).toBeEnabled();
-  await color.fill("#dc2638");
+  await setToolColor(page, "#dc2638");
   await expect.poll(async () => (await page.evaluate(savedShapes)).map(({ color }) => color))
     .toEqual(["#dc2638", "#dc2638", "#dc2638"]);
   await page.keyboard.press("Control+z");
@@ -859,7 +914,7 @@ test("cola um retângulo, texto e traço de lápis como elementos editáveis", a
   await editor.fill("Cópia editada");
   await editor.press("Enter");
   await canvas.click({ position: { x: 360, y: 120 } });
-  await page.getByLabel("Cor da ferramenta").fill("#0055cc");
+  await setToolColor(page, "#0055cc");
   await expect.poll(() => page.evaluate(savedShapes)).toEqual([
     expect.objectContaining({ type: "rectangle", x: 40, y: 50 }),
     expect.objectContaining({ type: "text", x: 55, y: 65, text: "Texto original" }),
@@ -903,7 +958,7 @@ test("arrasta a ponta inicial, conecta ao retângulo e acompanha seu movimento",
   await page.mouse.move(bounds.x + 108, bounds.y + 75, { steps: 5 });
   await expect.poll(() => canvas.evaluate((node) =>
     Array.from(node.getContext("2d").getImageData(104, 60, 1, 1).data),
-  )).toEqual([91, 56, 219, 255]);
+  )).toEqual([37, 99, 235, 255]);
   await page.mouse.move(bounds.x + 100, bounds.y + 75);
   await page.mouse.up();
   const [rectangle] = await page.evaluate(savedShapes);
@@ -988,7 +1043,7 @@ test("alterna os fundos e exibe textos antigos e novos em branco no fundo preto"
   const canvas = page.locator("canvas").first();
   const editor = page.getByRole("textbox", { name: "Texto do elemento" });
   await page.keyboard.press("Alt+t");
-  await page.getByLabel("Cor da ferramenta").fill("#d71920");
+  await setToolColor(page, "#d71920");
   await canvas.click({ position: { x: 50, y: 90 } });
   await editor.fill("Primeiro texto");
   await editor.press("Enter");
@@ -997,7 +1052,7 @@ test("alterna os fundos e exibe textos antigos e novos em branco no fundo preto"
   await expect(surface).toHaveAttribute("aria-valuetext", "50%");
   await surface.press("ArrowRight");
   await expect(surface).toHaveAttribute("aria-valuetext", "51%");
-  await expect(board).toHaveCSS("background-color", "rgb(250, 248, 239)");
+  await expect(board).toHaveCSS("background-color", "rgb(243, 245, 247)");
   await surface.press("End");
   await expect(surface).toHaveAttribute("aria-valuetext", "100%");
   await expect(board).toHaveCSS("background-color", "rgb(18, 18, 18)");

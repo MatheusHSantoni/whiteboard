@@ -1,10 +1,12 @@
-import { isShapeList, type Shape } from "../types/shapes";
-import { createLocalBoard, deleteLocalBoard, listLocalBoards, loadBoard, saveBoard, type BoardSummary } from "./storage";
+import { isImportableBoard, isShapeList, MAX_BACKUP_BYTES, type Shape } from "../types/shapes";
+import { validateBoardImages } from "./boardImage";
+import { versions, listTrash, restoreLocalBoard, updateLocalBoard, type Snapshot, loadBoard, createLocalBoard, listLocalBoards, revisionStorage, type BoardSummary } from "./storage";
 export type { BoardSummary } from "./storage";
 
 const BACKUP_VERSION = 1;
 
 export interface BoardStorage {
+  remove: () => Promise<void>;
   load: () => Promise<Shape[]>;
   save: (shapes: Shape[]) => Promise<void>;
 }
@@ -31,9 +33,14 @@ async function request<T>(path: string, method = "GET", body?: unknown): Promise
 
 function serverStorage(id: string): BoardStorage {
   const path = "/" + id;
-  let revision: number;
+  let revision: number | undefined;
   return {
+    async remove() {
+      if (revision === undefined) throw new Error("Carregue o quadro antes de excluir.");
+      await request(path, "DELETE", { revision });
+    },
     async load() {
+      revision = undefined;
       const board = await request<{ shapes: unknown; revision: number } | null>(path);
       if (!board || !isShapeList(board.shapes) || !Number.isSafeInteger(board.revision) || board.revision < 0) {
         throw new Error("O quadro salvo contém dados inválidos.");
@@ -50,33 +57,45 @@ function serverStorage(id: string): BoardStorage {
 
 export const localLibrary = {
   list: listLocalBoards,
-  remove: deleteLocalBoard,
+  trash: listTrash,
+  restore: restoreLocalBoard,
+  update: updateLocalBoard,
+  versions,
+  snapshot: (id: string, revision: number) => loadBoard("copy:" + id + ":" + revision),
   create: createLocalBoard,
-  storage: (id: string): BoardStorage => ({
-    load: () => loadBoard(id),
-    save: (shapes) => saveBoard(shapes, id),
-  }),
+  storage: (id: string): BoardStorage => revisionStorage(id, () =>
+    new BoardConflictError("Outra aba salvou este quadro. Exporte suas alterações antes de recarregar.")),
 };
 
 export const serverLibrary = {
   list: () => request<BoardSummary[]>(""),
   create: (name: string, shapes: Shape[]) => request<BoardSummary>("", "POST", { name, shapes }),
   storage: serverStorage,
-  remove: (id: string) => request("/" + id, "DELETE", {}),
+  trash: () => request<BoardSummary[]>("/trash"),
+  restore: (id: string) => request<void>("/" + id, "PATCH", { restore: true }),
+  update: (id: string, changes: Partial<Omit<BoardSummary, "id">>) => request<void>("/" + id, "PATCH", changes),
+  versions: (id: string) => request<Snapshot[]>("/" + id + "/history"),
+  snapshot: (id: string, revision: number) => request<Shape[]>("/" + id + "/history/" + revision),
 };
 
 export async function readBackup(file: File): Promise<Shape[]> {
+  if (file.size > MAX_BACKUP_BYTES) throw new Error("O arquivo excede o limite de 50 MB.");
   const backup = JSON.parse(await file.text());
   const shapes: unknown = backup?.shapes;
-  if (backup?.version !== BACKUP_VERSION || !isShapeList(shapes)) {
+  if (backup?.version !== BACKUP_VERSION || !isImportableBoard(shapes)) {
     throw new Error("O arquivo não contém um quadro do Whiteboard.");
   }
+  await validateBoardImages(shapes);
   return shapes;
 }
 
-export function downloadBackup(shapes: Shape[]) {
+export async function downloadBackup(shapes: Shape[]) {
+  if (shapes.length > 50_000) throw new Error("O JSON aceita até 50.000 elementos. Divida o quadro antes de exportar.");
+  if (!isImportableBoard(shapes)) throw new Error("O quadro contém elementos que não podem ser restaurados. Revise o conteúdo antes de exportar.");
   const backup = { version: BACKUP_VERSION, shapes };
   const blob = new Blob([JSON.stringify(backup)], { type: "application/json" });
+  if (blob.size > MAX_BACKUP_BYTES) throw new Error("O JSON excede 50 MiB. Divida o quadro ou reduza o tamanho das imagens.");
+  await validateBoardImages(shapes);
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;

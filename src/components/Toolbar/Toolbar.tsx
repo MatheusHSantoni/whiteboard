@@ -1,6 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { EditorGuide } from "./EditorGuide";
 import pencilIcon from "../../assets/pencil.svg";
 import markerIcon from "../../assets/marker.svg";
+import "./canvasTools.css";
+import ColorPalette, { useRecentColors } from "./ColorPalette";
+import type { StickyNote } from "../../utils/stickyNotes";
 import {
   DEFAULT_DRAWING_COLOR, DEFAULT_FILL, DEFAULT_FONT_SIZE, FONTS, FONT_SIZES,
   IMAGE_TYPES, MAX_STROKE_WIDTH, type ElementStyle, type FreehandTool, type Shape, type Tool,
@@ -10,6 +14,7 @@ const tools = [
   { id: "select", label: "Selecionar", key: "V" },
   { id: "hand", label: "Mão", key: "H" },
   { id: "rectangle", label: "Retângulo", key: "S" },
+  { id: "diamond", label: "Losango", key: "D" },
   { id: "circle", label: "Círculo", key: "C" },
   { id: "arrow", label: "Seta", key: "A" },
   { id: "line", label: "Linha", key: "L" },
@@ -17,18 +22,25 @@ const tools = [
   { id: "marker", label: "Marca-texto", key: "M" },
   { id: "erase", label: "Borracha", key: "B" },
   { id: "text", label: "Texto", key: "T" },
+  { id: "sticky", label: "Nota adesiva", key: "N" },
 ] as const;
 
 const toolIconPaths = {
   select: "m5 3 14 9-7 1.5L9 20 5 3Z",
   hand: "M7 13V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-12.5 4L2 12a1.7 1.7 0 0 1 2.7-2L7 13Z",
   rectangle: "M3 6h18v12H3z",
+  diamond: "M12 2 22 12 12 22 2 12Z",
   circle: "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z",
   arrow: "M4 19 20 5m-8 0h8v8",
   line: "M4 20 20 4",
   text: "M5 6V4h14v2M12 4v16m-4 0h8",
+  sticky: "M3 3h18v11l-7 7H3zM14 21v-7h7M7 8h10M7 12h4",
   erase: "m3.5 13.5 9.7-9.7a2 2 0 0 1 2.8 0l4.2 4.2a2 2 0 0 1 0 2.8L11 20H8l-4.5-3.7a2 2 0 0 1 0-2.8ZM8 9l8 8m-5 3h10",
 };
+
+function normalizeSearch(value: string) {
+  return value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
 
 function ImageIcon() {
   return (
@@ -54,11 +66,15 @@ function ToolIcon({ tool }: { tool: Tool }) {
   );
 }
 
-function clampDockPosition(position: number) {
-  return Math.max(0, Math.min(100, position));
-}
-
 type ToolbarProps = {
+  guide: RefObject<HTMLDialogElement | null>;
+  note?: StickyNote;
+  onNoteChange: (patch: { width?: number; fillColor?: string; checklist?: boolean }) => void;
+  onDuplicate: () => void;
+  eraseWhole: boolean;
+  onEraseWhole: (value: boolean) => void;
+  recognizeShapes: boolean;
+  onRecognizeShapes: (value: boolean) => void;
   activeTool: Tool;
   strokeWidth?: number;
   onToolChange: (tool: Tool) => void;
@@ -76,32 +92,58 @@ type ToolbarProps = {
 };
 
 export default function Toolbar({
+  guide, note, onNoteChange, onDuplicate,
+  eraseWhole, onEraseWhole, recognizeShapes, onRecognizeShapes,
   activeTool, strokeWidth, onToolChange, disabled, style, mixedColors, styleType, onStyleChange, onStrokeWidthChange, onDelete, onUndo, onRedo, onImportImage, importing,
 }: ToolbarProps) {
-  const dockTrack = useRef<HTMLDivElement>(null);
-  const dock = useRef<HTMLDivElement>(null);
-  const dragStart = useRef<{ x: number; position: number } | null>(null);
-  const [dockPosition, setDockPosition] = useState(50);
+  const palette = useRef<HTMLDialogElement>(null);
+  const [query, setQuery] = useState("");
+  const [expandedNote, setExpandedNote] = useState<string>();
+  const search = normalizeSearch(query);
+  const matches = tools.filter(tool => normalizeSearch(tool.label).includes(search));
+  function openPalette() {
+    setQuery("");
+    palette.current?.showModal();
+    palette.current?.querySelector("input")?.focus();
+  }
   const imageInput = useRef<HTMLInputElement>(null);
+  const [hidden, setHidden] = useState<Tool[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("whiteboard:hidden-tools") ?? "[]");
+      return Array.isArray(saved) ? saved.filter(id => id !== "select" && tools.some(t => t.id === id)) : [];
+    } catch { return []; }
+  });
+  function customize(ids: Tool[]) {
+    setHidden(ids);
+    try { localStorage.setItem("whiteboard:hidden-tools", JSON.stringify(ids)); } catch { /* Preferência só em memória. */ }
+  }
   const extraTools = tools.filter(({ id }) => !["select", "hand", "pencil", "text"].includes(id));
   const activeExtra = extraTools.find(({ id }) => id === activeTool);
 
-  const hasFill = styleType === "square" || styleType === "rectangle" || styleType === "circle";
+  const hasFill = styleType === "square" || styleType === "rectangle" || styleType === "diamond" || styleType === "circle";
+  const { colors, remember, favorites, toggleFavorite } = useRecentColors();
+  const color = style?.color ?? DEFAULT_DRAWING_COLOR;
+  const fillColor = style?.fillColor ?? DEFAULT_FILL;
+  function chooseColor(value: string, fill = false) {
+    remember(value);
+    onStyleChange(fill ? { fillColor: value, noFill: false } : { color: value });
+  }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     function handleShortcut(event: KeyboardEvent) {
       if (disabled || event.defaultPrevented) return;
       const target = event.target instanceof HTMLElement ? event.target : null;
       if (target?.isContentEditable || target?.closest("dialog, textarea, input:not([type=color]):not([type=file])")) return;
 
-      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey) {
         const key = event.key.toLowerCase();
+        if (event.shiftKey && key !== "z") return;
         if (key === "b" && styleType === "text") {
           event.preventDefault();
           if (!event.repeat) onStyleChange({ bold: !style?.bold });
           return;
         }
-        const action = key === "z" ? onUndo : key === "y" ? onRedo : undefined;
+        const action = key === "z" && !event.shiftKey ? onUndo : key === "y" || key === "z" ? onRedo : undefined;
         if (action) {
           event.preventDefault();
           action();
@@ -115,6 +157,11 @@ export default function Toolbar({
         event.preventDefault();
         const step = activeTool === "pencil" ? 1 : 2;
         onStrokeWidthChange(activeTool, strokeWidth + (event.key === "+" ? step : -step));
+        return;
+      }
+      if (event.key === "/" && !event.altKey && !event.repeat && !event.isComposing) {
+        event.preventDefault();
+        openPalette();
         return;
       }
       if (event.shiftKey || event.repeat) return;
@@ -138,46 +185,23 @@ export default function Toolbar({
 
   return (
     <nav className="toolbar" aria-label="Ferramentas do quadro">
-      <div className="tool-dock-track" ref={dockTrack}>
-        <div
-          className="tool-dock"
-          ref={dock}
-          data-align={dockPosition > 50 ? "right" : "left"}
-          style={{ left: `${dockPosition}%`, translate: `${-dockPosition}%` }}
-        >
+      <EditorGuide dialog={guide} tools={tools} hidden={hidden} customize={customize} />
+      <dialog ref={palette} className="tool-search" aria-label="Buscar ferramenta">
+        <input aria-label="Buscar ferramenta" placeholder="Buscar ferramenta…" value={query}
+          onChange={event => setQuery(event.target.value)} onKeyDown={event => {
+            if (event.key === "Enter" && matches[0]) { onToolChange(matches[0].id); palette.current?.close(); }
+          }} />
+        {matches.map(tool => <button key={tool.id} onClick={() => { onToolChange(tool.id); palette.current?.close(); }}>
+          <ToolIcon tool={tool.id} />{tool.label}<kbd>Alt + {tool.key}</kbd>
+        </button>)}
+        {!matches.length && <p>Nenhuma ferramenta encontrada.</p>}
+        <form method="dialog"><button>Fechar</button></form>
+      </dialog>
+      <div className="tool-dock-track">
+        <div className="tool-dock">
           <div className="tool-dock-primary">
-            <button
-              type="button"
-              className="icon-tool-button dock-grip"
-              aria-label="Mover barra de ferramentas"
-              aria-keyshortcuts="ArrowLeft ArrowRight"
-              title="Arraste a barra pelos lados do cabeçalho"
-              onPointerDown={(event) => {
-                if (!event.isPrimary || event.button !== 0) return;
-                dragStart.current = { x: event.clientX, position: dockPosition };
-                event.currentTarget.setPointerCapture(event.pointerId);
-              }}
-              onPointerMove={(event) => {
-                const start = dragStart.current;
-                if (!start || !dockTrack.current || !dock.current ||
-                    !event.currentTarget.hasPointerCapture(event.pointerId)) return;
-                const travel = dockTrack.current.clientWidth - dock.current.offsetWidth;
-                if (travel <= 0) return;
-                setDockPosition(clampDockPosition(start.position + (event.clientX - start.x) * 100 / travel));
-              }}
-              onLostPointerCapture={() => { dragStart.current = null; }}
-              onKeyDown={(event) => {
-                if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-                event.preventDefault();
-                const step = event.key === "ArrowLeft" ? -10 : 10;
-                setDockPosition((current) => clampDockPosition(current + step));
-              }}
-            >
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
-                <circle cx="9" cy="6" r="1.2" /><circle cx="15" cy="6" r="1.2" />
-                <circle cx="9" cy="12" r="1.2" /><circle cx="15" cy="12" r="1.2" />
-                <circle cx="9" cy="18" r="1.2" /><circle cx="15" cy="18" r="1.2" />
-              </svg>
+            <button className="search-trigger" disabled={disabled} onClick={openPalette} title="Buscar ferramenta (/)" aria-label="Buscar ferramenta">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
             </button>
             <details className="shortcuts">
               <summary title="Atalhos">
@@ -189,7 +213,7 @@ export default function Toolbar({
                 </svg>
               </summary>
               <dl className="shortcut-list">
-                <div className="shortcut-category"><dt>Ferramentas</dt><dd /></div>
+                <div className="shortcut-category"><dt>Ferramentas</dt><dd /></div><div><dt>Buscar ferramenta</dt><dd>/</dd></div><div><dt>Modo foco</dt><dd>F</dd></div>
                 {tools.map(({ id, label, key }) => (
                   <div key={id}>
                     <dt>
@@ -275,14 +299,15 @@ export default function Toolbar({
                 </div>
               </dl>
             </details>
-            <div className="drawing-tools">
-              {tools.filter(({ id }) => id !== "erase").map(({ id, label, key }) => (
+            <div className="drawing-tools" role="group" aria-label="Ferramentas de desenho">
+              {tools.filter(({ id }) => id !== "erase" && (!hidden.includes(id) || id === activeTool)).map(({ id, label, key }) => (
                 <button
                   key={id}
                   type="button"
                   disabled={disabled}
                   className={extraTools.some((tool) => tool.id === id) ? "icon-tool-button tool-secondary" : "icon-tool-button"}
                   aria-label={label}
+                  data-tool={id}
                   title={`${label} (Alt + ${key})`}
                   aria-pressed={activeTool === id}
                   aria-keyshortcuts={`Alt+${key}`}
@@ -291,7 +316,7 @@ export default function Toolbar({
                   <ToolIcon tool={id} />
                 </button>
               ))}
-              <button
+              {(!hidden.includes("erase") || activeTool === "erase") && <button
                 type="button"
                 className="icon-tool-button tool-secondary"
                 aria-label="Borracha"
@@ -302,7 +327,7 @@ export default function Toolbar({
                 onClick={() => onToolChange(activeTool === "erase" ? "select" : "erase")}
               >
                 <ToolIcon tool="erase" />
-              </button>
+              </button>}
               <label className="tool-color compact-style tool-secondary" title={importing ? "Abrindo imagem…" : "Inserir imagem"}>
                 <ImageIcon />
                 <input
@@ -351,15 +376,68 @@ export default function Toolbar({
         </div>
       </div>
       <div className="style-dock" role="group" aria-label="Estilo do elemento">
-        <input
-          className="color-swatch"
-          type="color"
-          aria-label="Cor da ferramenta"
-          title={hasFill ? "Cor do contorno" : "Cor da ferramenta"}
-          value={style?.color ?? DEFAULT_DRAWING_COLOR}
-          disabled={disabled || !style}
-          onChange={(event) => onStyleChange({ color: event.target.value })}
-        />
+        {note && !disabled && <button type="button" className="note-options-toggle"
+          aria-expanded={expandedNote === note.paper.id} aria-controls="note-settings"
+          onClick={() => setExpandedNote(expandedNote === note.paper.id ? undefined : note.paper.id)}>
+          Opções da nota
+        </button>}
+        {note && !disabled && <fieldset id="note-settings" className="note-settings" disabled={note.paper.locked || note.label.locked}>
+          <legend>Nota adesiva</legend>
+          <div className="paper-swatches">
+            {Object.entries({ Amarelo: "#ffeb95", Verde: "#baf2d8", Azul: "#badcff", Rosa: "#ffc7da", Lilás: "#ded0ff" })
+              .map(([name, color]) => <button type="button" key={color} aria-label={"Papel " + name}
+                aria-pressed={note.paper.fillColor === color} title={name} onClick={() => onNoteChange({ fillColor: color })}>
+                <span style={{ background: color }} />
+              </button>)}
+          </div>
+          <label className="draw-setting">Largura
+            <input aria-label="Largura da nota" type="number" key={note.paper.id + ":" + note.paper.width}
+              defaultValue={Math.round(note.paper.width)} min={100} max={2048} step={1}
+              onKeyDown={event => {
+                if (event.key === "Enter") event.currentTarget.blur();
+                if (event.key === "Escape") event.currentTarget.value = String(Math.round(note.paper.width));
+              }}
+              onBlur={event => {
+                const width = event.target.valueAsNumber;
+                if (event.target.validity.valid && Number.isFinite(width) && width !== note.paper.width) onNoteChange({ width });
+                else event.target.value = String(Math.round(note.paper.width));
+              }}/> px
+          </label>
+          <button type="button" onClick={() => onNoteChange({ checklist: true })}
+            aria-pressed={/^[☐☑]( |$)/m.test(note.label.text)}>Lista de tarefas</button>
+          <button type="button" onClick={onDuplicate}>Duplicar nota</button>
+        </fieldset>}
+        {activeTool === "erase" && <label className="draw-setting">
+          <input type="checkbox" checked={eraseWhole} onChange={event => onEraseWhole(event.target.checked)} />
+          Apagar traço inteiro
+        </label>}
+        {activeTool === "pencil" && <label className="draw-setting">
+          <input type="checkbox" checked={recognizeShapes} onChange={event => onRecognizeShapes(event.target.checked)} />
+          Reconhecer formas
+        </label>}
+        {(styleType === "line" || styleType === "arrow") && <>
+          <button type="button" aria-pressed={!!style?.dashed} disabled={disabled}
+            onClick={() => onStyleChange({ dashed: !style?.dashed })}>Tracejado</button>
+          {styleType === "arrow" && <label className="draw-setting">Ponta
+            <select aria-label="Ponta da seta" disabled={disabled} value={style?.arrowStyle ?? "end"}
+              onChange={event => onStyleChange({ arrowStyle: event.target.value as ElementStyle["arrowStyle"] })}>
+              <option value="end">Simples</option><option value="both">Dupla</option><option value="open">Aberta</option>
+            </select>
+          </label>}
+        </>}
+        {style && !disabled && (
+          <details className="shortcuts palette-menu" key={styleType}>
+            <summary aria-label="Cor da ferramenta" title={hasFill ? "Cor do contorno" : "Cor da ferramenta"}>
+              <span className="fill-preview" style={{ backgroundColor: color }} />
+            </summary>
+            <label className="tool-color">
+              Cor personalizada
+              <input className="color-swatch" type="color" value={color}
+                onChange={(event) => chooseColor(event.target.value)} />
+            </label>
+            <ColorPalette colors={colors} favorites={favorites} toggleFavorite={toggleFavorite} value={color} onPick={chooseColor} />
+          </details>
+        )}
         {mixedColors && (
           <button
             type="button"
@@ -369,26 +447,29 @@ export default function Toolbar({
         )}
         <details className="shortcuts fill-menu" key={hasFill && !disabled ? "fill" : "fill-disabled"}>
           <summary
+            aria-label="Preenchimento"
+            title={style?.noFill ? "Sem preenchimento" : "Preenchimento"}
             aria-disabled={disabled || !hasFill}
             tabIndex={disabled || !hasFill ? -1 : undefined}
             onClick={(event) => {
               if (disabled || !hasFill) event.preventDefault();
             }}
-          >Preenchimento
-            <svg className="menu-symbol" aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-              <path d="m4 6 4 4 4-4" />
-            </svg>
+          >
+            <span className="fill-preview" data-empty={Boolean(style?.noFill)}
+              style={{ backgroundColor: style?.noFill ? "transparent" : fillColor }} />
           </summary>
           <div className="shortcut-list">
             <label className="tool-color">
               Cor do preenchimento
               <input
                 type="color"
-                value={style?.fillColor ?? DEFAULT_FILL}
+                value={fillColor}
                 disabled={disabled || !hasFill}
-                onChange={(event) => onStyleChange({ fillColor: event.target.value, noFill: false })}
+                onChange={(event) => chooseColor(event.target.value, true)}
               />
             </label>
+            {hasFill && !disabled &&
+              <ColorPalette colors={colors} favorites={favorites} toggleFavorite={toggleFavorite} value={fillColor} onPick={value => chooseColor(value, true)} />}
             <button
               type="button"
               disabled={disabled || !hasFill || !style?.noFill}
@@ -402,7 +483,7 @@ export default function Toolbar({
             >Sem preenchimento</button>
           </div>
         </details>
-        <label className="tool-color compact-style tool-font">
+        <label className="tool-color compact-style tool-font" style={{ fontFamily: FONTS[style?.font ?? "system"].stack }}>
           {FONTS[style?.font ?? "system"].label}
           <select
             aria-label="Fonte"

@@ -22,7 +22,7 @@ function axisInterval(start: number, delta: number, low: number, high: number): 
   return [Math.min(a, b), Math.max(a, b)];
 }
 
-export function eraseStroke(shape: Shape, from: Point, to: Point, radius: number, newId: () => string): Shape[] {
+export function eraseStroke(shape: Shape, from: Point, to: Point, radius: number, newId: () => string, whole = false): Shape[] {
   if (shape.type !== "pencil" && shape.type !== "marker") return [shape];
   const edge = radius + shape.strokeWidth / 2;
   const dx = to.x - from.x;
@@ -31,10 +31,12 @@ export function eraseStroke(shape: Shape, from: Point, to: Point, radius: number
   const ux = length ? dx / length : 1;
   const uy = length ? dy / length : 0;
   const { points } = shape;
+  const radians = (shape.rotation ?? 0) * Math.PI / 180;
+  const cos = Math.cos(radians), sin = Math.sin(radians);
 
   function project(x: number, y: number): Point {
-    const ax = x + shape.x - from.x;
-    const ay = y + shape.y - from.y;
+    const ax = x * cos - y * sin + shape.x - from.x;
+    const ay = x * sin + y * cos + shape.y - from.y;
     return { x: ax * ux + ay * uy, y: ay * ux - ax * uy };
   }
 
@@ -77,6 +79,7 @@ export function eraseStroke(shape: Shape, from: Point, to: Point, radius: number
       continue;
     }
 
+    if (whole) return [];
     changed = true;
     const [first, last] = range;
     if (first > EPSILON) {

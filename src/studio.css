@@ -1,0 +1,112 @@
+
+.board-editor {
+  --editor-border: #dce2ea;
+  --editor-shadow: 0 4px 16px #1522380d;
+  --paper: #fff;
+  --ink: #20252d;
+  --muted: #586473;
+  --editor-hover: #edf2f8;
+  color: var(--ink);
+  background: var(--paper);
+  font-family: Inter, system-ui, sans-serif;
+}
+.board-editor[data-night="true"] {
+  --paper: #20242b;
+  --ink: #edf2fa;
+  --muted: #b1bece;
+  --editor-hover: #343d4a;
+  --editor-border: #414957;
+  color-scheme: dark;
+}
+.studio-brand, .mobile-focus, .studio-count, .studio-control, .search-trigger { display:none }
+.board-editor .quadro:not([data-grid="hidden"]):not([data-surface="dark"]) {
+  background-image: radial-gradient(circle,#cdd5df 0.85px,transparent 1px);
+}
+.board-editor :is(.save-status,.instructions,.studio-count) {color:var(--muted)}
+.save-status::before {content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#16a371;margin-right:7px}
+.board-editor .style-dock {padding:12px; border-radius:12px; gap:8px}
+.style-dock::before {content:"Propriedades";font-size:13px;font-weight:650;flex-basis:100%;padding:2px 0 6px}
+.board-editor .toolbar button[aria-pressed="true"] {color:white;background:#2563eb;border-color:transparent}
+.board-editor .tool-search {width:min(360px,90vw);max-height:78dvh;padding:12px;border:1px solid var(--editor-border);border-radius:16px;background:var(--paper);color:var(--ink)}
+.tool-search::backdrop {background:#10182859}
+.tool-search input {width:100%;padding:12px;font:inherit;border:1px solid var(--editor-border);border-radius:8px;margin-bottom:8px}
+.toolbar .tool-search button {width:100%;padding:9px;border:0;background:transparent;color:inherit}
+.toolbar .tool-search button:hover {background:var(--editor-hover)}
+.tool-search kbd {margin-left:auto;color:var(--muted)}
+.board-editor[data-night="true"] :is(.app-header,.board-library,.board-header-controls,.tool-dock,.style-dock,.zoom-controls,.instructions,.board-action-list,.shortcut-list,.more-tools-list,.message,.board-dialog,.selection-menu,.tool-color,button,summary,label,select,kbd,.board-created,.selection-count,.board-surface,.board-grid-toggle) {
+  color:var(--ink);background-color:var(--paper);border-color:var(--editor-border);
+}
+.board-editor[data-night="true"] :is(button:enabled,summary):hover {background:var(--editor-hover)}
+.board-editor[data-night="true"] .toolbar button[aria-pressed="true"] {background:#2563eb;color:white}
+.board-editor[data-night="true"] .board-action-list .delete-board {color:#ffa3a3}
+@media (min-width: 761px) {
+  .board-editor {--panel-top:72px;--edge:14px}
+  .board-editor .app-header {
+    height:56px;margin:0;padding:0 16px;flex-wrap:nowrap;pointer-events:auto;
+    background:var(--paper);border-bottom:1px solid var(--editor-border);
+  }
+  .studio-brand {display:flex;align-items:center;gap:10px;font-size:16px;letter-spacing:-.5px;font-weight:700}
+  .studio-brand b {display:grid;place-items:center;background:#2563eb;color:white;width:30px;height:30px;border-radius:9px;font-size:19px;letter-spacing:-1px}
+  .studio-brand::after {content:"";height:22px;width:1px;background:var(--editor-border);margin:0 6px}
+  .board-editor .app-header > :is(.board-library,.board-header-controls) {box-shadow:none;border:0;background:transparent;padding:0}
+  .board-editor .app-header .board-library > label > select {max-width:min(24vw,340px);font-weight:500}
+  .board-editor .studio-control,.board-editor .search-trigger {display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;background:transparent;color:inherit}
+  .board-editor .studio-control:hover {background:var(--editor-hover)}
+  .board-editor .save-status {margin-right:8px}
+  .board-editor .board-area {inset:56px 0 42px 60px}
+  .board-editor .tool-dock-track {inset:56px auto 42px 0;width:60px}
+  .board-editor .tool-dock {
+    width:100%;height:100%;overflow-y:auto;scrollbar-width:thin;padding:10px 0;
+    background:#222831;color:#edf2f8;border:0;border-radius:0;box-shadow:none;
+  }
+  .tool-dock .tool-dock-primary,.tool-dock .drawing-tools {flex-direction:column;gap:clamp(2px,calc(5vh - 33px),8px)}
+  .tool-dock-primary > .shortcuts {order:3}
+  .board-editor .tool-dock :is(.icon-tool-button,.drawing-tools .compact-style,.search-trigger,.shortcuts > summary) {
+    width:38px;height:38px;display:grid;place-items:center;padding:0;border:0;border-radius:9px;color:#e2e8f0;background:transparent;
+  }
+  .board-editor .tool-dock .shortcuts > summary {font-size:0;gap:0}
+  .tool-dock .mobile-shortcuts-icon {display:block;margin:0;width:20px;height:20px}
+  .board-editor .tool-dock :is(.icon-tool-button,.drawing-tools .compact-style,.search-trigger,.shortcuts > summary):hover {background:#394453}
+  .board-editor .tool-dock .icon-tool-button[aria-pressed="true"] {background:#2563eb;color:#fff}
+  .tool-dock .drawing-tools::before,.tool-dock .drawing-tools::after {content:"";width:26px;height:1px;background:#47515f;margin:3px 0}
+  .board-editor .tool-dock .shortcut-list {position:fixed;inset:68px auto auto 72px;width:360px;color:var(--ink);background:var(--paper)}
+  .board-editor .style-dock {right:14px;translate:none;max-width:224px;max-height:calc(100dvh - 132px)}
+  .board-editor .zoom-controls {bottom:-42px;left:-60px;right:0;height:42px;align-items:center;border:0;border-top:1px solid var(--editor-border);border-radius:0;padding:0 12px;box-shadow:none;background:var(--paper)}
+  .board-editor .zoom-controls button {min-height:30px}
+  .studio-count {position:absolute;display:block;right:18px;bottom:-29px;z-index:2;font-size:12px}
+  .board-editor .instructions {left:260px;right:155px;bottom:0;height:42px;display:flex;align-items:center;justify-content:center;translate:none;max-width:none;width:auto;z-index:2;font-size:12px;background:transparent;box-shadow:none}
+  .board-editor .instructions:empty {display:none}
+}
+@media (max-width:760px) {
+  .board-editor .mobile-focus {display:block}
+  .style-dock::before {display:none}
+  .board-editor .tool-dock {margin:auto}
+}
+.board-editor[data-focus="true"] :is(.app-header,.tool-dock-track,.style-dock,.zoom-controls,.instructions,.studio-count,.selection-announcement) {display:none}
+.board-editor[data-focus="true"] .board-area {inset:0}
+.leave-focus {position:absolute;right:12px;bottom:12px;z-index:5;font-size:12px}
+
+@media (max-width:760px) {
+  .toolbar .search-trigger {display:none}
+  .board-editor .board-action-list .mobile-focus {display:block}
+}
+@media (min-width:761px) {
+  .board-editor .board-action-list .mobile-focus {display:none}
+  .board-editor .tool-dock .tool-dock-primary > .shortcuts > summary {line-height:0;display:flex;justify-content:center;align-items:center}
+  .board-editor .tool-dock .drawing-tools > .icon-tool-button[aria-pressed="true"] {background:#2563eb}
+  .board-editor .tool-dock .drawing-tools > .compact-style {display:flex;justify-content:center}
+  .board-editor .app-header .board-header-controls {flex-shrink:0}
+}
+@media (min-width:761px) and (max-width:1000px) {
+  .board-editor .save-status-location,.studio-brand {display:none}
+  .board-editor .instructions {overflow:auto;font-size:11px}
+}
+.board-editor[data-night="true"] .app-header .board-library > details > summary {color:#c0d7ff;background:#263b58}
+.board-editor[data-night="true"] .app-header .board-library > details > form {background:var(--paper)}
+.board-editor .tool-search button:first-of-type {background:var(--editor-hover)}
+
+.board-editor .board-library form > label > select {padding:8px;border:1px solid var(--editor-border);border-radius:6px}
+.board-editor .app-header .board-library > details > form label {gap:4px}
+.board-editor .toolbar .tool-search > button:focus-visible {outline-offset:-2px}
+.board-editor .tool-dock .drawing-tools .icon-tool-button[aria-pressed="true"] {background-color:#2563eb;color:white}
+.board-editor .tool-dock .shortcuts .shortcut-list {color:var(--ink)}

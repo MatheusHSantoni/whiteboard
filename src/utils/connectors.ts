@@ -1,4 +1,4 @@
-import type { Connector, Point, Shape } from "../types/shapes";
+import { DEFAULT_FONT_SIZE, DEFAULT_TEXT_WIDTH, type Connector, type Point, type Shape } from "../types/shapes.ts";
 
 export type ConnectorEndpoint = "start" | "end";
 
@@ -35,14 +35,60 @@ export function updateShapeTargets(shape: Shape, replace: (id: string) => string
   return { ...shape, startTarget, endTarget };
 }
 
+function attachmentSize(shape: Shape) {
+  if (shape.type === "circle") return { width: shape.radius, height: shape.radius };
+  if (shape.type === "square") return { width: shape.size, height: shape.size };
+  if (shape.type === "text") {
+    // A altura real depende das quebras de linha calculadas pelo Konva.
+    return { width: shape.width ?? DEFAULT_TEXT_WIDTH, height: shape.fontSize ?? DEFAULT_FONT_SIZE };
+  }
+  if ("width" in shape && "height" in shape) return { width: shape.width, height: shape.height };
+}
+
+export function transformTarget(shapes: Shape[], id: string, update: (shape: Shape) => Shape): Shape[] {
+  const before = shapes.find((shape) => shape.id === id);
+  if (!before || before.locked) return shapes;
+  const after = update(before);
+  if (before === after) return shapes;
+  const oldSize = attachmentSize(before);
+  const newSize = attachmentSize(after);
+  if (!oldSize || !newSize || (oldSize.width === newSize.width && oldSize.height === newSize.height &&
+      before.rotation === after.rotation && before.x === after.x && before.y === after.y)) {
+    return shapes.map((shape) => shape === before ? after : shape);
+  }
+
+  // Conserva a posição proporcional e o pequeno deslocamento externo da borda.
+  const minimum = before.type === "circle" ? -1 : 0;
+  const anchor = (value: number) => Math.max(minimum, Math.min(1, value));
+  const adjust = (point: Point): Point => {
+    const { x, y } = rotate({ x: point.x - before.x, y: point.y - before.y }, -(before.rotation ?? 0));
+    const local = rotate({
+      x: x + anchor(x / oldSize.width) * (newSize.width - oldSize.width),
+      y: before.type === "text" ? y * newSize.height / oldSize.height :
+        y + anchor(y / oldSize.height) * (newSize.height - oldSize.height),
+    }, after.rotation ?? 0);
+    return { x: after.x + local.x, y: after.y + local.y };
+  };
+
+  return shapes.map((shape) => {
+    if (shape === before) return after;
+    if (shape.locked || !isConnector(shape) || (shape.startTarget !== id && shape.endTarget !== id)) return shape;
+    const end = { x: shape.x + shape.dx, y: shape.y + shape.dy };
+    return setConnectorPoints(shape, shape.startTarget === id ? adjust(shape) : shape,
+      shape.endTarget === id ? adjust(end) : end);
+  });
+}
+
 export function moveConnectedShapes(shapes: Shape[], ids: string[], delta: Point): Shape[] {
-  const moving = new Set(ids);
+  const moving = new Set(expandSelection(shapes, ids));
+  for (const shape of shapes) if (shape.locked) moving.delete(shape.id);
   const targets = new Set(shapes.filter((shape) => !isConnector(shape)).map(({ id }) => id));
   const movingTexts = new Set(shapes.filter((shape) => shape.type === "text" && moving.has(shape.id)).map(({ id }) => id));
   const follows = (owner: string, target?: string) =>
     moving.has(target && targets.has(target) ? target : owner);
 
   return shapes.map((shape) => {
+    if (shape.locked) return shape;
     if (!isConnector(shape)) {
       const followsText = shape.type === "marker" && shape.textTarget && movingTexts.has(shape.textTarget);
       return moving.has(shape.id) || followsText ? { ...shape, x: shape.x + delta.x, y: shape.y + delta.y } : shape;
@@ -58,5 +104,40 @@ export function moveConnectedShapes(shapes: Shape[], ids: string[], delta: Point
       x: shape.x + shape.dx + (moveEnd ? delta.x : 0),
       y: shape.y + shape.dy + (moveEnd ? delta.y : 0),
     });
+  });
+}
+
+export function expandSelection(shapes: Shape[], ids: string[]): string[] {
+  if (!ids.length) return ids;
+  const selected = new Set(ids);
+  const groups = new Set<string>();
+  for (const shape of shapes) {
+    if (shape.groupId && selected.has(shape.id)) groups.add(shape.groupId);
+  }
+  if (!groups.size) return ids;
+  return shapes.filter(s => selected.has(s.id) || (s.groupId && groups.has(s.groupId))).map(s => s.id);
+}
+
+function rotate(point: Point, degrees: number) {
+  const radians = degrees * Math.PI / 180;
+  const c = Math.cos(radians), s = Math.sin(radians);
+  return { x: c * point.x - s * point.y, y: s * point.x + c * point.y };
+}
+
+export function duplicateShapes(shapes: Shape[], offset: number): Shape[] {
+  const ids = new Map(shapes.map(shape => [shape.id, crypto.randomUUID()]));
+  const groups = new Map<string,string>();
+  const notes = new Map<string,string>();
+  return shapes.map(shape => {
+    if (shape.groupId && !groups.has(shape.groupId)) groups.set(shape.groupId, crypto.randomUUID());
+    if (shape.noteId && !notes.has(shape.noteId)) notes.set(shape.noteId, crypto.randomUUID());
+    return {
+      ...updateShapeTargets(shape, id => ids.get(id)),
+      id: ids.get(shape.id)!,
+      groupId: shape.groupId && groups.get(shape.groupId),
+      ...(shape.noteId && { noteId: notes.get(shape.noteId) }),
+      x: shape.x + offset,
+      y: shape.y + offset,
+    };
   });
 }

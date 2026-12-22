@@ -1,24 +1,6 @@
 import type { Layer } from "konva/lib/Layer";
 import type { Shape } from "../types/shapes";
-import { isConnector, setConnectorPoints, updateShapeTargets } from "./connectors.ts";
-
-export function cloneSelection(selection: Shape[], offset: number): Shape[] {
-  const ids = new Map(selection.map(({ id }) => [id, crypto.randomUUID()]));
-  const groups = new Map<string, string>();
-  return selection.map((shape) => {
-    const copy = {
-      ...updateShapeTargets(shape, (id) => ids.get(id)),
-      id: ids.get(shape.id)!,
-      x: shape.x + offset,
-      y: shape.y + offset,
-    };
-    if (shape.groupId) {
-      if (!groups.has(shape.groupId)) groups.set(shape.groupId, crypto.randomUUID());
-      copy.groupId = groups.get(shape.groupId);
-    }
-    return copy;
-  });
-}
+import { isConnector, setConnectorPoints } from "./connectors.ts";
 
 export function selectionUnits(selected: Shape[]) {
   const groups = new Map<string, string[]>();

@@ -1,12 +1,13 @@
+import { duplicateShapes } from "../../src/utils/connectors.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { arrange, cloneSelection, selectionUnits } from "../../src/utils/selection.ts";
+import { arrange, selectionUnits } from "../../src/utils/selection.ts";
 
 const rect = { id: "r", x: 0, y: 0, type: "rectangle", width: 90, height: 50, groupId: "g" };
 const arrow = { id: "a", x: 90, y: 0, type: "arrow", dx: 40, dy: 5, startTarget: "r", endTarget: "outside", groupId: "g" };
 
 test("duplicar mantém o grupo independente e remapeia apenas conexões internas", () => {
-  const copies = cloneSelection([rect, arrow], 20);
+  const copies = duplicateShapes([rect, arrow], 20);
   assert.equal(copies[0].x, 20);
   assert.notEqual(copies[0].groupId, "g");
   assert.equal(copies[1].startTarget, copies[0].id);

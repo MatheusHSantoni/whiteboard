@@ -37,11 +37,7 @@ export type ElementStyle = {
 
 export type TextMark = { index: number; color?: string; highlight?: string; bold?: boolean };
 
-<<<<<<< HEAD
-type PositionedShape = Point & ElementStyle & { id: string; groupId?: string; locked?: boolean };
-=======
 type PositionedShape = Point & ElementStyle & { id: string; rotation?: number; groupId?: string; locked?: boolean };
->>>>>>> origin/main
 
 export type Connector = PositionedShape & {
   type: "arrow" | "line";
@@ -150,8 +146,6 @@ export function isShape(value: unknown): value is Shape {
       !Number.isFinite(shape.x) || !Number.isFinite(shape.y)) return false;
 
   if (shape.rotation !== undefined && !Number.isFinite(shape.rotation)) return false;
-  if (shape.groupId !== undefined && (typeof shape.groupId !== "string" || !shape.groupId)) return false;
-  if (shape.locked !== undefined && typeof shape.locked !== "boolean") return false;
   if (shape.color !== undefined &&
       (typeof shape.color !== "string" || !/^#[\da-f]{6}$/i.test(shape.color))) return false;
 

@@ -28,6 +28,7 @@ export function viewportBounds(offset: Point, scale: number, size: { width: numb
 }
 
 export function inViewport(shape: Shape, view: Bounds) {
+  if (shape.rotation) return true;
   const { x, y } = shape;
   function intersects(left: number, top: number, right: number, bottom: number) {
     return x + right >= view.left && x + left <= view.right && y + bottom >= view.top && y + top <= view.bottom;
@@ -52,17 +53,4 @@ export function inViewport(shape: Shape, view: Bounds) {
       return intersects(bounds.left, bounds.top, bounds.right, bounds.bottom);
     }
   }
-}
-
-export function expandGroups(shapes: Shape[], ids: string[]) {
-  const selected = new Set(ids);
-  const groups = new Set<string>();
-  for (const shape of shapes) {
-    if (shape.groupId && selected.has(shape.id)) groups.add(shape.groupId);
-  }
-  if (!groups.size) return ids;
-  for (const shape of shapes) {
-    if (shape.groupId && groups.has(shape.groupId)) selected.add(shape.id);
-  }
-  return [...selected];
 }

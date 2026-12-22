@@ -114,11 +114,7 @@ p { margin: 0; }
 }
 
 .board-area { display: flex; }
-<<<<<<< HEAD
-.board-area:focus-visible { outline: 2px solid #2563eb; outline-offset: -2px; }
-=======
 .board-area:focus-visible { outline: 2px solid var(--editor-accent); outline-offset: -2px; }
->>>>>>> origin/main
 .toolbar { display: contents; }
 
 .board-editor > :is(.message, [role="status"]) {
@@ -282,13 +278,8 @@ p { margin: 0; }
 .board-library summary .menu-symbol { margin-inline-end: 4px; }
 .board-new-suffix { margin-inline-start: 0.25em; }
 .board-editor .app-header .board-library > details > summary {
-<<<<<<< HEAD
-  color: #1746ad;
-  background: #edf4ff;
-=======
   color: var(--editor-accent);
   background: var(--editor-active);
->>>>>>> origin/main
   font-weight: 600;
 }
 .board-editor .app-header .board-library > details[open] > summary,
@@ -329,7 +320,6 @@ p { margin: 0; }
 .board-action-list .delete-board { color: var(--editor-warning); }
 
 
-/* Keep the menus within their movable parent, including at either end of the track. */
 .tool-dock-track {
   position: absolute;
   inset: var(--toolbar-top) var(--edge) auto;
@@ -359,8 +349,6 @@ p { margin: 0; }
 }
 
 .tool-dock .icon-tool-button :is(img, svg) { width: 20px; height: 20px; }
-.tool-dock .dock-grip { min-width: 26px; padding-inline: 2px; color: var(--editor-muted); cursor: grab; touch-action: none; }
-.dock-grip:active { cursor: grabbing; }
 .more-tools { display: none; }
 
 .style-dock {
@@ -444,11 +432,7 @@ button:disabled {
 }
 
 button:focus-visible {
-<<<<<<< HEAD
-  outline: 2px solid #2563eb;
-=======
   outline: 2px solid var(--editor-accent);
->>>>>>> origin/main
   outline-offset: 2px;
 }
 
@@ -460,13 +444,8 @@ button:focus-visible {
 
 .toolbar button[aria-pressed="true"] {
   border-color: #b9a9ee;
-<<<<<<< HEAD
-  color: #1746ad;
-  background: #e6efff;
-=======
   color: var(--editor-accent);
   background: var(--editor-active);
->>>>>>> origin/main
 }
 
 .tool-icon {
@@ -526,11 +505,7 @@ button:focus-visible {
 }
 
 .compact-style:focus-within {
-<<<<<<< HEAD
-  outline: 2px solid #2563eb;
-=======
   outline: 2px solid var(--editor-accent);
->>>>>>> origin/main
   outline-offset: 2px;
 }
 
@@ -671,13 +646,8 @@ button:focus-visible {
   padding: 5px 9px;
   border: 1px solid #d7cef9;
   border-radius: 8px;
-<<<<<<< HEAD
-  background: #f4f0ff;
-  color: #1746ad;
-=======
   background: var(--editor-active);
   color: var(--editor-accent);
->>>>>>> origin/main
   font-size: 0.75rem;
   font-weight: 600;
 }
@@ -810,11 +780,7 @@ button:focus-visible {
 .tool-dock-primary > details[open] > summary { background: var(--editor-hover); }
 
 .board-editor :is(summary, input, select):focus-visible {
-<<<<<<< HEAD
-  outline: 2px solid #2563eb;
-=======
   outline: 2px solid var(--editor-accent);
->>>>>>> origin/main
   outline-offset: 2px;
 }
 
@@ -947,7 +913,6 @@ button:focus-visible {
   }
   .board-actions-icon { margin: 0; width: 22px; height: 22px; }
 
-  .tool-dock .dock-grip,
   .tool-dock .drawing-tools > .tool-secondary { display: none; }
 
   .more-tools { display: block; }
@@ -957,13 +922,8 @@ button:focus-visible {
   }
 
   .more-tools:has(button[aria-pressed="true"]) > summary {
-<<<<<<< HEAD
-    color: #1746ad;
-    background: #e6efff;
-=======
     color: var(--editor-accent);
     background: var(--editor-active);
->>>>>>> origin/main
   }
 
   .tool-dock { width: min(100%, 350px); }

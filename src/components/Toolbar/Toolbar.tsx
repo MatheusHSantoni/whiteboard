@@ -1,11 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import pencilIcon from "../../assets/pencil.svg";
 import markerIcon from "../../assets/marker.svg";
-<<<<<<< HEAD
 import "./canvasTools.css";
-=======
 import ColorPalette, { useRecentColors } from "./ColorPalette";
->>>>>>> origin/main
 import {
   DEFAULT_DRAWING_COLOR, DEFAULT_FILL, DEFAULT_FONT_SIZE, FONTS, FONT_SIZES,
   IMAGE_TYPES, MAX_STROKE_WIDTH, type ElementStyle, type FreehandTool, type Shape, type Tool,
@@ -38,6 +35,10 @@ const toolIconPaths = {
   sticky: "M3 3h18v11l-7 7H3zM14 21v-7h7M7 8h10M7 12h4",
   erase: "m3.5 13.5 9.7-9.7a2 2 0 0 1 2.8 0l4.2 4.2a2 2 0 0 1 0 2.8L11 20H8l-4.5-3.7a2 2 0 0 1 0-2.8ZM8 9l8 8m-5 3h10",
 };
+
+function normalizeSearch(value: string) {
+  return value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
 
 function ImageIcon() {
   return (
@@ -85,7 +86,8 @@ export default function Toolbar({
 }: ToolbarProps) {
   const palette = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
-  const matches = tools.filter(tool => tool.label.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(query.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")));
+  const search = normalizeSearch(query);
+  const matches = tools.filter(tool => normalizeSearch(tool.label).includes(search));
   function openPalette() {
     setQuery("");
     palette.current?.showModal();
@@ -95,10 +97,7 @@ export default function Toolbar({
   const extraTools = tools.filter(({ id }) => !["select", "hand", "pencil", "text"].includes(id));
   const activeExtra = extraTools.find(({ id }) => id === activeTool);
 
-<<<<<<< HEAD
   const hasFill = styleType === "square" || styleType === "rectangle" || styleType === "diamond" || styleType === "circle";
-=======
-  const hasFill = styleType === "square" || styleType === "rectangle" || styleType === "circle";
   const { colors, remember } = useRecentColors();
   const color = style?.color ?? DEFAULT_DRAWING_COLOR;
   const fillColor = style?.fillColor ?? DEFAULT_FILL;
@@ -106,7 +105,6 @@ export default function Toolbar({
     remember(value);
     onStyleChange(fill ? { fillColor: value, noFill: false } : { color: value });
   }
->>>>>>> origin/main
 
   useLayoutEffect(() => {
     function handleShortcut(event: KeyboardEvent) {
@@ -349,9 +347,6 @@ export default function Toolbar({
                 </button>
               </div>
             </details>
-            <span className="active-tool-name" aria-hidden="true">
-              {tools.find(({ id }) => id === activeTool)?.label}
-            </span>
           </div>
         </div>
       </div>

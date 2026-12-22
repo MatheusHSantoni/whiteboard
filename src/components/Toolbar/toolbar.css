@@ -1,36 +1,3 @@
-/* O rótulo ocupa uma largura estável para não deslocar os botões ao trocar a ferramenta. */
-.active-tool-name {
-  width: 86px;
-  padding-inline: 6px 1px;
-  font-size: .75rem;
-  font-weight: 650;
-  text-align: center;
-  color: var(--editor-accent);
-  white-space: nowrap;
-}
-
-.tool-dock .drawing-tools [data-tool="rectangle"],
-.tool-dock .drawing-tools [data-tool="pencil"],
-.tool-dock .drawing-tools [data-tool="text"] {
-  position: relative;
-  margin-inline-start: 8px;
-}
-
-.drawing-tools :is([data-tool="rectangle"], [data-tool="pencil"], [data-tool="text"])::before {
-  content: "";
-  position: absolute;
-  inset: 7px auto 7px -7px;
-  width: 1px;
-  background: var(--editor-border);
-  pointer-events: none;
-}
-
-.board-editor .drawing-tools button[aria-pressed="true"] {
-  background: #5e40cc;
-  color: #fff;
-  border-color: transparent;
-}
-
 .drawing-tools button[aria-pressed="true"] img.tool-icon { filter: invert(1); }
 .tool-dock .drawing-tools button:active:not(:disabled) { transform: translateY(1px); }
 
@@ -78,22 +45,11 @@
   border: 1px solid #7d819766;
 }
 
-@media (max-width: 700px) {
-  .active-tool-name { display: none; }
-}
-
-@media (min-width: 1280px) and (max-width: 1350px) {
-  .tool-dock .tool-dock-primary .shortcuts summary { font-size: 0; }
-  .tool-dock .tool-dock-primary .mobile-shortcuts-icon { margin-inline-start: 0; }
-}
-
 @media (max-width: 740px) {
   .board-editor .app-header .board-actions > summary { font-size: 0; }
 }
 
 @media (max-width: 600px) {
-  .tool-dock .drawing-tools [data-tool] { margin-inline-start: 0; }
-  .drawing-tools button::before { display: none; }
   .board-editor .style-dock .palette-row button { min-width: 44px; }
   .board-editor .style-dock :is(.palette-menu, .fill-menu) > summary { padding-inline: 6px; }
   .board-editor .zoom-controls { gap: 0; padding: 3px; }

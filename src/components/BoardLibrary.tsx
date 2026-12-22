@@ -1,9 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-<<<<<<< HEAD
 import { starter } from "../utils/starters";
-=======
 import { Catalog } from "./Catalog";
->>>>>>> origin/main
 import { Editor } from "../Editor";
 import { BoardManager, useLibraryBackup } from "./BoardManager";
 import { localLibrary, readBackup, serverLibrary, type BoardSummary } from "../utils/boardLibrary";
@@ -72,12 +69,7 @@ export default function BoardLibrary({ server }: { server: boolean }) {
 
   async function deleteBoard() {
     const board = boards.find(({ id }) => id === activeId);
-<<<<<<< HEAD
-    if (!board || !window.confirm(server ? `Excluir o quadro "${board.name}"? Essa ação é permanente.` :
-      `Mover o quadro "${board.name}" para a lixeira?`)) return;
-=======
     if (!board || !window.confirm(`Excluir o quadro “${board.name}”? Você poderá restaurá-lo na lixeira.`)) return;
->>>>>>> origin/main
 
     setDeleting(true);
     setDeleteError("");
@@ -137,19 +129,15 @@ export default function BoardLibrary({ server }: { server: boolean }) {
             </svg>
             Novo<span className="board-new-suffix"> quadro</span>
           </summary>
-<<<<<<< HEAD
           <form className="board-library" style={{ maxHeight: "calc(100dvh - 88px)", overflowY: "auto" }} onSubmit={(event) => void addBoard(event)}>
             <label>Projeto (opcional)<input name="project" list="projects" maxLength={70} disabled={creating || deleting} /></label>
             <datalist id="projects">{[...projects.keys()].filter(Boolean).map(name => <option key={name} value={name} />)}</datalist>
-=======
-          <form className="board-library" onSubmit={(event) => void addBoard(event)}>
             <Catalog library={library} locked={locked || creating || deleting}
               onRefresh={(items, id) => {
-                setBoards(items);
+                setBoards(items.map(item => !server && item.id === 'default' && item.name === 'Board principal' ? { ...item, name: 'Quadro principal' } : item));
                 setCreated(undefined);
                 setActiveId(current => id ?? (items.some(item => item.id === current) ? current : items[0]?.id ?? ""));
               }} />
->>>>>>> origin/main
             <label>Nome <input name="name" required maxLength={100} disabled={creating || deleting} /></label>
             <label>Modelo para quadro sem arquivo
               <select name="template" disabled={creating || deleting}>

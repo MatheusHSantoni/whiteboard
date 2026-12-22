@@ -1,20 +1,17 @@
 import "./App.css";
-<<<<<<< HEAD
 import "./studio.css";
-import { arrange, cloneSelection, selectionUnits } from "./utils/selection";
+import { arrange, selectionUnits } from "./utils/selection";
 import { SelectionMenu, type SelectionAction } from "./components/SelectionMenu";
-=======
 import Objects, { objectName } from "./components/Objects";
 import SaveTime from "./components/Toolbar/SaveTime";
 import ClassTools from "./components/ClassTools";
 import { transformTarget, duplicateShapes, expandSelection } from "./utils/connectors";
->>>>>>> origin/main
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import type { Layer } from "konva/lib/Layer";
 import { useBoardTab } from "./hooks/useBoardTab";
 import { downloadBoardPng } from "./utils/boardPng";
-import { isConnector, moveConnectedShapes, resizeConnectedShape, setConnectorPoints, updateShapeTargets, type ConnectorEndpoint } from "./utils/connectors";
+import { isConnector, moveConnectedShapes, setConnectorPoints, updateShapeTargets, type ConnectorEndpoint } from "./utils/connectors";
 import { downloadBackup, type BoardStorage } from "./utils/boardLibrary";
 import Whiteboard from "./components/Canvas/Whiteboard";
 import Toolbar from "./components/Toolbar/Toolbar";
@@ -224,15 +221,15 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
       setSelectedIds(board.shapes.map(({ id }) => id));
     } else if (!chosen.length) return;
     else if (action === "duplicate") {
-      const copies = cloneSelection(chosen, PASTE_OFFSET);
-      board.setShapes((current) => [...current, ...copies]);
-      setSelectedIds(copies.map(({ id }) => id));
+      duplicate();
     } else if (action === "group" || action === "ungroup") {
+      if (chosen.some((shape) => shape.locked)) return;
       if (action === "group" ? units.length < 2 : !grouped) return;
       const groupId = action === "group" ? crypto.randomUUID() : undefined;
       board.setShapes((current) => current.map((shape) => selectedIdSet.has(shape.id) ? { ...shape, groupId } : shape));
     } else if (action === "delete") eraseShapes(selectedIds);
     else {
+      if (chosen.some((shape) => shape.locked)) return;
       const arranged = arrange(board.shapes, selectedIdSet, action, drawingLayer.current);
       board.setShapes(arranged);
     }
@@ -303,12 +300,8 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
       const last = previousPaste.current;
       const offset = last?.payload === payload ? last.offset + PASTE_OFFSET : PASTE_OFFSET;
       previousPaste.current = { payload, offset };
-<<<<<<< HEAD
-      const copies = cloneSelection(data, offset);
-      if (!isImportableBoard(copies)) return;
-=======
       const copies = duplicateShapes(data, offset);
->>>>>>> origin/main
+      if (!isImportableBoard(copies)) return;
       event.preventDefault();
       board.setShapes((shapes) => [...shapes, ...copies]);
       setSelectedIds(copies.map(({ id }) => id));
@@ -330,20 +323,11 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
       const image = await readBoardImage(file);
       const layer = drawingLayer.current;
       const stage = layer?.getStage();
-<<<<<<< HEAD
-      if (layer && stage && (layer.x() || layer.y() || layer.scaleX() !== 1)) {
-        const center = layer.getAbsoluteTransform().copy().invert().point({ x: stage.width() / 2, y: stage.height() / 2 });
-        image.x = center.x - image.width / 2;
-        image.y = center.y - image.height / 2;
-      }
-      addShape(image);
-=======
       if (!stage || !layer) return;
       const center = layer.getAbsoluteTransform().copy().invert().point({
         x: stage.width()/2, y: stage.height()/2,
       });
       addShape({ ...image, x: center.x - image.width/2, y: center.y - image.height/2 });
->>>>>>> origin/main
       setSelectedIds([image.id]);
       setTool("select");
     } catch (error) {
@@ -354,11 +338,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
   }
 
   function updateShape(id: string, update: (shape: Shape) => Shape) {
-<<<<<<< HEAD
-    board.setShapes((shapes) => resizeConnectedShape(shapes, id, update));
-=======
     board.setShapes(shapes => transformTarget(shapes, id, update));
->>>>>>> origin/main
   }
 
   function changeImageSize(id: string, width: number, height: number) {
@@ -441,9 +421,6 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
     board.setShapes((shapes) => moveConnectedShapes(shapes, ids, delta));
   }
 
-<<<<<<< HEAD
-  const saveError = (server || board.saveConflict) && board.saveError
-=======
   function duplicate() {
     const copies = duplicateShapes(board.shapes.filter(s => selectedIdSet.has(s.id) && !s.locked), PASTE_OFFSET);
     if (!copies.length) return;
@@ -458,12 +435,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
       if (event.defaultPrevented || event.altKey || document.querySelector("dialog[open]") ||
           (event.target instanceof HTMLElement && (event.target.isContentEditable ||
           event.target.closest("textarea,input,select,summary")))) return;
-      if (event.ctrlKey || event.metaKey) {
-        if (event.key.toLowerCase() !== "d") return;
-        event.preventDefault();
-        duplicate();
-        return;
-      }
+      if (event.ctrlKey || event.metaKey) return;
       const step = event.shiftKey ? 10 : 1;
       const movement: Record<string, Point> = {
         ArrowUp:{x:0,y:-step}, ArrowDown:{x:0,y:step}, ArrowLeft:{x:-step,y:0}, ArrowRight:{x:step,y:0},
@@ -476,8 +448,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
     return () => window.removeEventListener("keydown", shortcut);
   });
 
-  const saveError = server && board.saveError
->>>>>>> origin/main
+  const saveError = (server || board.saveConflict) && board.saveError
     ? board.saveError
     : "Não foi possível salvar as últimas alterações.";
 
@@ -503,16 +474,13 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
               {board.dirty ? "Salvando…" : <>Salvo<span className="save-status-location">{server ? " no servidor" : " neste navegador"}</span></>}
             </span>
           )}
-<<<<<<< HEAD
           <button className="studio-control" title="Modo foco (F)" aria-label="Modo foco" onClick={() => setFocusMode(true)}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></svg>
           </button>
           <button className="studio-control" title="Alternar tema" aria-label="Tema escuro" aria-pressed={surface.dark} onClick={() => setSurfacePercent(surface.dark ? 50 : 100)}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor"/></svg>
           </button>
-=======
           {!disabled && !board.saveFailed && <SaveTime dirty={board.dirty}/>}
->>>>>>> origin/main
           <details className="board-actions" onKeyDown={(event) => {
             if (event.key !== "Escape") return;
             event.currentTarget.open = false;
@@ -575,16 +543,13 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
         </div>
       </header>
 
-<<<<<<< HEAD
       {menu && !disabled && <SelectionMenu point={menu} count={chosen.length} units={units.length} grouped={grouped}
         run={selectionAction} close={() => setMenu(undefined)} />}
-=======
       {showObjects && <Objects onClose={() => {
         setShowObjects(false);
         boardArea.current?.focus({ preventScroll:true });
       }} dialog={objects} shapes={board.shapes} selected={selectedIdSet} select={setSelectedIds}
         replace={board.setShapes} update={updateShape} duplicate={duplicate} disabled={disabled}/>}
->>>>>>> origin/main
       <dialog ref={tabNotice} className="board-dialog" aria-labelledby="board-tab-title" aria-describedby="board-tab-message">
         <h2 id="board-tab-title">Quadro aberto em duas abas</h2>
         <p id="board-tab-message">{replaced && blocked

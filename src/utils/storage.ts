@@ -56,6 +56,10 @@ export function revisionStorage(id: string, conflict: () => Error) {
   const key = "revision:" + id;
   let revision: number | undefined;
   return {
+    async remove() {
+      if (revision === undefined) throw conflict();
+      await deleteLocalBoard(id, revision);
+    },
     async load(): Promise<Shape[]> {
       let version = 0;
       const shapes = await withBoardStore("readonly", (store) => {
@@ -79,7 +83,7 @@ export function revisionStorage(id: string, conflict: () => Error) {
               stale = true;
               return store.transaction.abort();
             }
-            store.put(shapes, id);
+            writeWithHistory(store, id, shapes);
             store.put(revision + 1, key);
           };
           return current;
@@ -98,6 +102,23 @@ function advanceRevision(store: IDBObjectStore, id: string) {
   current.onsuccess = () => store.put((current.result ?? 0) + 1, "revision:" + id);
 }
 
+function writeWithHistory(store: IDBObjectStore, id: string, shapes: Shape[]) {
+  const versions = store.get("versions:" + id);
+  versions.onsuccess = () => {
+    const list: Snapshot[] = versions.result ?? [];
+    const now = Date.now();
+    if (list.length && now - list[0].saved < 60000) { store.put(shapes, id); return; }
+    const previous = store.get(id);
+    previous.onsuccess = () => {
+      store.put(shapes, id);
+      if (!previous.result || !isShapeList(previous.result)) return;
+      if (list.length >= 5) store.delete("copy:" + id + ":" + list.pop()!.revision);
+      store.put(previous.result, "copy:" + id + ":" + now);
+      store.put([{ saved: now, revision: now }, ...list], "versions:" + id);
+    };
+  };
+}
+
 export async function saveBoard(shapes: Shape[], id = BOARD_KEY): Promise<void> {
   await withBoardStore("readwrite", (store) => {
     // A checagem e a gravação compartilham a transação para não recriar um Board excluído.
@@ -109,26 +130,8 @@ export async function saveBoard(shapes: Shape[], id = BOARD_KEY): Promise<void> 
         store.transaction.abort();
         return;
       }
-<<<<<<< HEAD
-      store.put(shapes, id);
+      writeWithHistory(store, id, shapes);
       advanceRevision(store, id);
-=======
-      const versions = store.get("versions:" + id);
-      versions.onsuccess = () => {
-        const list: Snapshot[] = versions.result ?? [];
-        const now = Date.now();
-        if (list.length && now - list[0].saved < 60000) { store.put(shapes, id); return; }
-        const previous = store.get(id);
-        previous.onsuccess = () => {
-          store.put(shapes, id);
-          if (!previous.result || !isShapeList(previous.result)) return;
-          if (list.length >= 5) store.delete("copy:" + id + ":" + list.pop()!.revision);
-          store.put(previous.result, "copy:" + id + ":" + now);
-          store.put([{ saved: now, revision: now }, ...list], "versions:" + id);
-        };
-      };
-
->>>>>>> origin/main
     };
     return request;
   });
@@ -139,9 +142,8 @@ export async function listLocalBoards(): Promise<BoardSummary[]> {
     store.getAll(IDBKeyRange.bound(SUMMARY_PREFIX, SUMMARY_PREFIX + "\uffff")),
   );
   const boards = rows.filter((row) => row !== true);
-<<<<<<< HEAD
-  return rows.includes(true) || boards.some(({ id }) => id === BOARD_KEY)
-    ? boards : [{ id: BOARD_KEY, name: "Board principal" }, ...boards];
+  const main = boards.find(row => row.id === BOARD_KEY);
+  return rows.includes(true) ? boards : [main ?? { id: BOARD_KEY, name: "Board principal" }, ...boards.filter(row => row !== main)];
 }
 
 function boardId() {
@@ -150,14 +152,18 @@ function boardId() {
   ).join("");
 }
 
-export type BoardCopy = { name: string; shapes: Shape[] };
+export type BoardCopy = Omit<BoardSummary, "id"> & { shapes: Shape[] };
 
 export async function importBoards(copies: BoardCopy[]): Promise<BoardSummary[]> {
   if (!copies.length || !copies.every((copy) => copy && typeof copy.name === "string" &&
-      copy.name.trim() && copy.name.length <= 100 && isShapeList(copy.shapes))) {
+      copy.name.trim() && copy.name.length <= 100 &&
+      (copy.favorite === undefined || typeof copy.favorite === "boolean") &&
+      (copy.folder === undefined || typeof copy.folder === "string") && isShapeList(copy.shapes))) {
     throw new Error("A cópia contém dados inválidos.");
   }
-  const boards = copies.map(({ name }) => ({ id: boardId(), name: name.trim() }));
+  const boards = copies.map(({ name, folder, favorite }) => ({
+    id: boardId(), name: name.trim(), ...(folder && { folder }), ...(favorite && { favorite }),
+  }));
   await withBoardStore("readwrite", (store) => {
     for (const [index, board] of boards.entries()) {
       store.add(copies[index].shapes, board.id);
@@ -166,10 +172,6 @@ export async function importBoards(copies: BoardCopy[]): Promise<BoardSummary[]>
     return store.getKey(boards[0].id);
   });
   return boards;
-=======
-  const main = boards.find(row => row.id === BOARD_KEY);
-  return rows.includes(true) ? boards : [main ?? { id: BOARD_KEY, name: "Board principal" }, ...boards.filter(row => row !== main)];
->>>>>>> origin/main
 }
 
 export async function createLocalBoard(name: string, shapes: Shape[]): Promise<BoardSummary> {
@@ -178,44 +180,27 @@ export async function createLocalBoard(name: string, shapes: Shape[]): Promise<B
 
 async function changeBoard(id: string, action: (store: IDBObjectStore, board: BoardSummary) => void) {
   await withBoardStore("readwrite", (store) => {
-<<<<<<< HEAD
     const removed = store.get(LEGACY_REMOVED);
     const request = store.get(SUMMARY_PREFIX + id);
     request.onsuccess = () => {
       if (id === BOARD_KEY ? removed.result : !request.result) return store.transaction.abort();
       action(store, request.result ?? { id, name: "Quadro principal" });
-=======
-    const request = store.get(SUMMARY_PREFIX + id);
-    request.onsuccess = () => {
-      const board = request.result ?? (id === BOARD_KEY ? { id, name: "Quadro principal" } : null);
-      if (!board) return;
-      const shapes = store.get(id);
-      shapes.onsuccess = () => {
-        if (id === BOARD_KEY && shapes.result === undefined) {
-          const removed = store.get(LEGACY_REMOVED);
-          removed.onsuccess = () => { if (!removed.result) store.put([], "trash-data:" + id); };
-        } else store.put(shapes.result, "trash-data:" + id);
-        store.put(board, "trash:" + id);
-        store.delete(id);
-        if (id === BOARD_KEY) store.put(true, LEGACY_REMOVED);
-        store.delete(SUMMARY_PREFIX + id);
-      };
->>>>>>> origin/main
     };
     return request;
   });
 }
 
-<<<<<<< HEAD
 export function renameLocalBoard(id: string, name: string) {
   if (!name.trim() || name.length > 100) throw new Error("Nome inválido.");
   return changeBoard(id, (store, board) => store.put({ ...board, name: name.trim() }, SUMMARY_PREFIX + id));
 }
 
-export function deleteLocalBoard(id: string) {
+export function deleteLocalBoard(id: string, expected?: number) {
   return changeBoard(id, (store, board) => {
+    const revision = store.get("revision:" + id);
     const data = store.get(id);
     data.onsuccess = () => {
+      if (expected !== undefined && (revision.result ?? 0) !== expected) return store.transaction.abort();
       store.add(data.result ?? [], ARCHIVED + id);
       store.add(board, TRASH + id);
       advanceRevision(store, id);
@@ -233,14 +218,22 @@ export function listTrash(): Promise<BoardSummary[]> {
 export async function recoverBoard(id: string, purge = false) {
   await withBoardStore("readwrite", (store) => {
     const metadata = store.get(TRASH + id);
+    const legacy = store.get("trash-data:" + id);
     const data = store.get(ARCHIVED + id);
     data.onsuccess = () => {
-      if (!metadata.result || data.result === undefined) return store.transaction.abort();
+      const shapes = data.result ?? legacy.result;
+      if (!metadata.result || (!purge && !isShapeList(shapes))) return store.transaction.abort();
       if (!purge) {
-        store.add(data.result, id);
+        store.add(shapes, id);
         store.add(metadata.result, SUMMARY_PREFIX + id);
         if (id === BOARD_KEY) store.delete(LEGACY_REMOVED);
       }
+      if (purge) {
+        const prefix = "copy:" + id + ":";
+        store.delete(IDBKeyRange.bound(prefix, prefix + "\uffff"));
+        store.delete("versions:" + id);
+      }
+      store.delete("trash-data:" + id);
       store.delete(TRASH + id);
       store.delete(ARCHIVED + id);
     };
@@ -257,47 +250,21 @@ export async function snapshotBoards(): Promise<BoardCopy[]> {
       if (!rows.result.includes(true) && !boards.some(({ id }) => id === BOARD_KEY)) {
         boards.unshift({ id: BOARD_KEY, name: "Quadro principal" });
       }
-      for (const { id, name } of boards) {
+      for (const { id, ...metadata } of boards) {
         const data = store.get(id);
-        data.onsuccess = () => copies.push({ name, shapes: data.result ?? [] });
+        data.onsuccess = () => copies.push({ ...metadata, shapes: data.result ?? [] });
       }
     };
     return rows;
   });
   return copies;
-=======
-export const listTrash = (): Promise<BoardSummary[]> =>
-  withBoardStore("readonly", store => store.getAll(IDBKeyRange.bound("trash:", "trash:\uffff")));
+}
+
 export const versions = (id: string): Promise<Snapshot[]> =>
   withBoardStore<Snapshot[]>("readonly", store => store.get("versions:" + id)).then(rows => rows ?? []);
 
-export async function restoreLocalBoard(id: string) {
-  await withBoardStore("readwrite", store => {
-    const metadata = store.get("trash:" + id);
-    metadata.onsuccess = () => {
-      if (!metadata.result) return;
-      const request = store.get("trash-data:" + id);
-      request.onsuccess = () => {
-        if (!isShapeList(request.result)) return store.transaction.abort();
-        store.add(request.result, id);
-        store.add(metadata.result, SUMMARY_PREFIX + id);
-        if (id === BOARD_KEY) store.delete(LEGACY_REMOVED);
-        store.delete("trash:" + id);
-        store.delete("trash-data:" + id);
-      };
-    };
-    return metadata;
-  });
-}
+export const restoreLocalBoard = (id: string) => recoverBoard(id);
 
-export async function updateLocalBoard(board: BoardSummary) {
-  await withBoardStore("readwrite", store => {
-    const metadata = store.getKey(board.id === BOARD_KEY ? LEGACY_REMOVED : SUMMARY_PREFIX + board.id);
-    metadata.onsuccess = () => {
-      if (board.id === BOARD_KEY ? !!metadata.result : !metadata.result) return store.transaction.abort();
-      store.put(board, SUMMARY_PREFIX + board.id);
-    };
-    return metadata;
-  });
->>>>>>> origin/main
+export function updateLocalBoard(board: BoardSummary) {
+  return changeBoard(board.id, (store) => store.put(board, SUMMARY_PREFIX + board.id));
 }

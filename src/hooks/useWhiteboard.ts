@@ -3,7 +3,7 @@ import type { Shape } from "../types/shapes";
 import { BoardConflictError, type BoardStorage } from "../utils/boardLibrary";
 import { createHistory, recordEdit, redoEdit, undoEdit } from "../utils/boardHistory";
 
-export function useWhiteboard(storage: BoardStorage, readOnly = false) {
+export function useWhiteboard(storage: BoardStorage) {
   const [{ shapes, previous, next, group }, setHistory] = useState(() => createHistory());
   const lastWrite = useRef(-Infinity);
   const [savedShapes, setSavedShapes] = useState<Shape[]>(shapes);
@@ -34,7 +34,7 @@ export function useWhiteboard(storage: BoardStorage, readOnly = false) {
   }, [loadAttempt, storage]);
 
   useEffect(() => {
-    if (readOnly || loading || loadFailed || saving || writeInProgress.current ||
+    if (loading || loadFailed || saving || writeInProgress.current ||
         shapes === savedShapes || saveFailure?.conflict || shapes === saveFailure?.shapes) return;
 
     // Serializa as gravações para que cada uma use a revisão retornada pela anterior.
@@ -62,7 +62,7 @@ export function useWhiteboard(storage: BoardStorage, readOnly = false) {
     if (delay <= 0) return persist();
     const timer = window.setTimeout(persist, delay);
     return () => window.clearTimeout(timer);
-  }, [readOnly, loading, loadFailed, saving, shapes, savedShapes, saveFailure, storage, group]);
+  }, [loading, loadFailed, saving, shapes, savedShapes, saveFailure, storage, group]);
 
   function setShapes(update: SetStateAction<Shape[]>, group?: symbol) {
     setHistory((history) => {

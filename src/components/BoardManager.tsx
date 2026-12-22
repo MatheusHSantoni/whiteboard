@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { isImportableBoard, MAX_BACKUP_BYTES } from "../types/shapes";
 import { validateBoardImages } from "../utils/boardImage";
 import {
-  importBoards, listTrash, loadBoard, recoverBoard, renameLocalBoard, snapshotBoards,
+  importBoards, snapshotBoards,
   type BoardSummary,
 } from "../utils/storage";
 
@@ -77,7 +77,6 @@ export function BoardManager({ board, disabled, onRefresh, auto }: {
   auto: ReturnType<typeof useLibraryBackup>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [trash, setTrash] = useState<BoardSummary[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   async function run(task: () => Promise<void>, success = "") {
@@ -85,7 +84,6 @@ export function BoardManager({ board, disabled, onRefresh, auto }: {
     setBusy(true);
     try {
       await task();
-      setTrash(await listTrash());
       setMessage(success);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Falha na operação.");
@@ -109,25 +107,13 @@ export function BoardManager({ board, disabled, onRefresh, auto }: {
   return <>
     <button type="button" disabled={disabled} onClick={() => {
       dialog.current?.showModal();
-      void run(async () => {});
-    }}>Gerenciar quadros e backups</button>
-    <dialog className="board-dialog" aria-label="Gerenciar quadros" ref={dialog}
+      setMessage('');
+    }}>Backups</button>
+    <dialog className="board-dialog" aria-label="Backups" ref={dialog}
       onKeyDown={(event) => event.stopPropagation()}>
-      <h2>Gerenciar quadros</h2>
+      <h2>Backups</h2>
       <fieldset disabled={busy} style={{ display: "grid", gap: 10, border: 0, padding: 0, minWidth: 0 }}>
         {board && <>
-          <strong style={{ overflowWrap: "anywhere" }}>{board.name}</strong>
-          <button type="button" onClick={() => {
-            const name = window.prompt("Novo nome do quadro", board.name);
-            if (name !== null) void run(async () => {
-              await renameLocalBoard(board.id, name);
-              await onRefresh();
-            }, "Nome atualizado.");
-          }}>Renomear</button>
-          <button type="button" onClick={() => void run(async () => {
-            await importBoards([{ name: ("Cópia de " + board.name).slice(0, 100), shapes: await loadBoard(board.id) }]);
-            await onRefresh();
-          }, "Cópia adicionada a Meus quadros.")}>Duplicar quadro</button>
           <button type="button" onClick={() => void run(async () => {
             const url = URL.createObjectURL(await libraryFile());
             const link = document.createElement("a");
@@ -153,17 +139,6 @@ export function BoardManager({ board, disabled, onRefresh, auto }: {
           })}>{auto.file ? "Parar backup automático" : "Ativar backup automático"}</button>
           {auto.status && <small>{auto.status}</small>}
         </>}
-        <strong>Lixeira ({trash.length})</strong>
-        {trash.map(({ id, name }) => <div key={id} style={{ overflowWrap: "anywhere" }}>
-          <p>{name}</p>
-          <button type="button" onClick={() => void run(async () => {
-            await recoverBoard(id);
-            await onRefresh();
-          }, "Quadro recuperado.")}>Restaurar</button>
-          <button type="button" onClick={() => {
-            if (window.confirm('Excluir definitivamente "' + name + '"?')) void run(() => recoverBoard(id, true));
-          }}>Excluir definitivamente</button>
-        </div>)}
       </fieldset>
       {message && <p role="alert">{message}</p>}
       <button type="button" onClick={() => dialog.current?.close()}>Fechar</button>

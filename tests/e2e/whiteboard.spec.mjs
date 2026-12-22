@@ -456,6 +456,9 @@ test("redimensiona uma imagem e curva uma seta", async ({ page }) => {
   await expect.poll(() => canvas.evaluate((node) =>
     node.getContext("2d").getImageData(node.width / 2, node.height / 2, 1, 1).data[3],
   )).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(savedShapes)).toEqual([
+    expect.objectContaining({ type: "image", width: 80, height: 60 }),
+  ]);
   const [image] = await page.evaluate(savedShapes);
   await drag(page, canvas, { x: image.x + 80, y: image.y + 60 }, { x: image.x + 120, y: image.y + 90 });
 

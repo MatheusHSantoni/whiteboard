@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { expandGroups, inViewport, viewportBounds } from "../../src/components/Canvas/viewport.ts";
+import { expandSelection } from "../../src/utils/connectors.ts";
+import { inViewport, viewportBounds } from "../../src/components/Canvas/viewport.ts";
 
 const shape = { id: "a", type: "rectangle", width: 50, height: 50, x: 0, y: 0 };
 test("considera pan, zoom e elementos que atravessam a tela", () => {
@@ -15,7 +16,7 @@ test("considera pan, zoom e elementos que atravessam a tela", () => {
 
 test("expande grupos sem duplicar membros e preserva seleções avulsas", () => {
   const shapes = [shape, { ...shape, id: "b", groupId: "g" }, { ...shape, id: "c", groupId: "g" }];
-  assert.deepEqual(expandGroups(shapes, ["a", "b"]), ["a", "b", "c"]);
-  assert.deepEqual(expandGroups(shapes, ["b", "c"]), ["b", "c"]);
-  assert.deepEqual(expandGroups(shapes, ["a"]), ["a"]);
+  assert.deepEqual(expandSelection(shapes, ["a", "b"]), ["a", "b", "c"]);
+  assert.deepEqual(expandSelection(shapes, ["b", "c"]), ["b", "c"]);
+  assert.deepEqual(expandSelection(shapes, ["a"]), ["a"]);
 });

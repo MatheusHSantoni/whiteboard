@@ -7,7 +7,7 @@ import { expandSelection, isConnector, moveConnectedShapes, type ConnectorEndpoi
 import { findMarkedText } from "../../utils/markerAttachment";
 import BoardShape from "../Shapes/BoardShape";
 import InlineTextEditor from "./InlineTextEditor";
-import { expandGroups, inViewport, viewportBounds } from "./viewport";
+import { inViewport, viewportBounds } from "./viewport";
 import { createDrawing, DEFAULT_FONT_SIZE, DEFAULT_TEXT_WIDTH, FONTS, MAX_STROKE_POINTS, type FreehandTool, type TextGeometry, type TextMark, type DrawingTool, type ElementStyle, type Point, type Shape, type Tool } from "../../types/shapes";
 
 type ConnectorSnap = { point: Point; target?: string; bounds?: ReturnType<typeof selectionBounds> };
@@ -162,9 +162,10 @@ export default function Whiteboard({
 
   function editText(id?: string) {
     if (disabled || tool !== "select" || textPosition) return;
-    const shape = shapes.find(item => item.id === selectionTarget(id));
+    const target = selectionTarget(id);
+    const shape = shapes.find(item => item.id === target);
     if (shape?.type !== "text" || shape.locked) return;
-    onSelect([shape.id]);
+    onSelect(expandSelection(shapes, [shape.id]));
     setTextPosition(shape);
   }
 
@@ -236,7 +237,7 @@ export default function Whiteboard({
     if (disabled || tool === "hand" || gesture || eraseGesture.current || textPosition || event.evt.button !== 0) return;
     const pointer = layer.current?.getRelativePointerPosition();
     if (!pointer) return;
-    const start = alignment === "grid" && ["rectangle","circle","arrow","line","text"].includes(tool)
+    const start = alignment === "grid" && ["rectangle","diamond","sticky","circle","arrow","line","text"].includes(tool)
       ? align(pointer, alignment, scale, shapes, [], pointer).result : pointer;
 
     if (tool === "sticky") {
@@ -274,21 +275,16 @@ export default function Whiteboard({
         onSelect([]);
         setGesture({ ...base, type: "marquee" });
       } else if (event.evt.shiftKey || event.evt.metaKey) {
-        const group = new Set(expandGroups(shapes, [shapeId]));
+        const group = new Set(expandSelection(shapes, [shapeId]));
         onSelect(selectedIds.includes(shapeId)
           ? selectedIds.filter((id) => !group.has(id))
           : [...new Set([...selectedIds, ...group])]);
         return;
       } else {
-<<<<<<< HEAD
-        const ids = expandGroups(shapes, selectedIds.includes(shapeId) ? selectedIds : [shapeId]);
-        onSelect(ids);
-=======
         const selection = expandSelection(shapes, selectedIds.includes(shapeId) ? selectedIds : [shapeId]);
         onSelect(selection);
         const ids = selection.filter(id => !shapes.find(s => s.id === id)?.locked);
         if (!ids.length) return;
->>>>>>> origin/main
         setGesture({ ...base, type: "move", ids, clickedId: shapeId });
       }
     } else if (tool === "pencil" || tool === "marker") {
@@ -371,7 +367,7 @@ export default function Whiteboard({
     if (gesture.type === "move") {
       const delta = { x: current.x - gesture.start.x, y: current.y - gesture.start.y };
       if (delta.x || delta.y) onMove(gesture.ids, delta);
-      else onSelect(expandGroups(shapes, [gesture.clickedId]));
+      else onSelect(expandSelection(shapes, [gesture.clickedId]));
       return;
     }
 
@@ -385,7 +381,7 @@ export default function Whiteboard({
         return bounds.x < area.x + area.width && bounds.x + bounds.width > area.x &&
           bounds.y < area.y + area.height && bounds.y + bounds.height > area.y;
       }).map((node) => node.id());
-      onSelect(expandGroups(shapes, ids));
+      onSelect(expandSelection(shapes, ids));
       return;
     }
 
@@ -431,15 +427,6 @@ export default function Whiteboard({
   const visibleShapes = displayedShapes.filter((shape) => shape.id !== textPosition?.id &&
     (exportingPng || selected.has(shape.id) || inViewport(shape, viewport)));
 
-  function editText(event: KonvaEventObject<Event>) {
-    if (disabled || tool !== "select" || textPosition || ("button" in event.evt && event.evt.button !== 0)) return;
-    const id = selectionTarget(event.target.findAncestor(".board-shape")?.id());
-    const shape = shapes.find((item) => item.id === id);
-    if (shape?.type !== "text") return;
-    const { id: textId, x, y, color, font, fontSize, bold, width } = shape;
-    onSelect(expandGroups(shapes, [textId]));
-    setTextPosition({ id: textId, x, y, color, font, fontSize, bold, width, text: shape.text, marks: shape.marks });
-  }
 
   return (
     <section
@@ -495,13 +482,8 @@ export default function Whiteboard({
       <Stage
         className="board-stage"
         {...dimensions}
-<<<<<<< HEAD
-        onDblClick={editText}
-        onDblTap={editText}
-=======
         onDblClick={e => { if (!e.evt.button) editText(e.target.findAncestor(".board-shape")?.id()); }}
         onDblTap={e => editText(e.target.findAncestor(".board-shape")?.id())}
->>>>>>> origin/main
         onPointerDown={startGesture}
         onPointerMove={updateGesture}
         onPointerUp={finishGesture}

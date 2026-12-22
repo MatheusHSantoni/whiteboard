@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { localLibrary, serverLibrary, type BoardSummary } from "../utils/boardLibrary";
-import type { Snapshot } from "../utils/storage";
+import { recoverBoard, type Snapshot } from "../utils/storage";
 import type { Shape } from "../types/shapes";
 import "./Catalog.css";
 
@@ -119,7 +119,13 @@ export function Catalog({ library, locked, onRefresh }: Props) {
           {filtered.map(b => <article key={b.id}>
             {!archive && <Preview library={library} id={b.id}/>}
             <strong>{b.name}</strong><small>{b.folder || "Sem pasta"}</small>
-            {archive ? <button type="button" onClick={() => void run(async () => { await library.restore(b.id); await refresh(b.id); })}>Restaurar</button> :
+            {archive ? <><button type="button" onClick={() => void run(async () => { await library.restore(b.id); await refresh(b.id); })}>Restaurar</button>
+              {library === localLibrary && <button type="button" onClick={() => {
+                if (window.confirm('Excluir definitivamente "' + b.name + '"?')) void run(async () => {
+                  await recoverBoard(b.id, true);
+                  await refresh();
+                });
+              }}>Excluir definitivamente</button>}</> :
               <>
                 <button type="button" onClick={() => void run(() => refresh(b.id))}>Abrir</button>
                 <button type="button" aria-label="Favorito" aria-pressed={!!b.favorite} onClick={() => update({...b,favorite:!b.favorite})}>{b.favorite ? "★" : "☆"}</button>

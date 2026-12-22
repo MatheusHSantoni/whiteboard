@@ -1,11 +1,6 @@
-<<<<<<< HEAD
 import { isImportableBoard, isShapeList, MAX_BACKUP_BYTES, type Shape } from "../types/shapes";
 import { validateBoardImages } from "./boardImage";
-import { createLocalBoard, deleteLocalBoard, listLocalBoards, revisionStorage, type BoardSummary } from "./storage";
-=======
-import { isShapeList, type Shape } from "../types/shapes";
-import { versions, listTrash, restoreLocalBoard, updateLocalBoard, type Snapshot, createLocalBoard, deleteLocalBoard, listLocalBoards, loadBoard, saveBoard, type BoardSummary } from "./storage";
->>>>>>> origin/main
+import { versions, listTrash, restoreLocalBoard, updateLocalBoard, type Snapshot, loadBoard, createLocalBoard, listLocalBoards, revisionStorage, type BoardSummary } from "./storage";
 export type { BoardSummary } from "./storage";
 
 const BACKUP_VERSION = 1;
@@ -68,16 +63,8 @@ export const localLibrary = {
   versions,
   snapshot: (id: string, revision: number) => loadBoard("copy:" + id + ":" + revision),
   create: createLocalBoard,
-<<<<<<< HEAD
   storage: (id: string): BoardStorage => revisionStorage(id, () =>
     new BoardConflictError("Outra aba salvou este quadro. Exporte suas alterações antes de recarregar.")),
-=======
-  storage: (id: string): BoardStorage => ({
-    remove: () => deleteLocalBoard(id),
-    load: () => loadBoard(id),
-    save: (shapes) => saveBoard(shapes, id),
-  }),
->>>>>>> origin/main
 };
 
 export const serverLibrary = {
@@ -92,18 +79,10 @@ export const serverLibrary = {
 };
 
 export async function readBackup(file: File): Promise<Shape[]> {
-<<<<<<< HEAD
   if (file.size > MAX_BACKUP_BYTES) throw new Error("O arquivo excede o limite de 50 MB.");
   const backup = JSON.parse(await file.text());
   const shapes: unknown = backup?.shapes;
   if (backup?.version !== BACKUP_VERSION || !isImportableBoard(shapes)) {
-=======
-  if (file.size > 50 * 1024 * 1024) throw new Error("O limite para importação é 50 MB.");
-  const backup = JSON.parse(await file.text());
-  const shapes: unknown = backup?.shapes;
-  if (Array.isArray(shapes) && shapes.length > 100000) throw new Error("Limite de 100 mil elementos por importação.");
-  if (backup?.version !== BACKUP_VERSION || !isShapeList(shapes)) {
->>>>>>> origin/main
     throw new Error("O arquivo não contém um quadro do Whiteboard.");
   }
   await validateBoardImages(shapes);

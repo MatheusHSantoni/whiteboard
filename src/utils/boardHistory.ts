@@ -1,4 +1,4 @@
-import type { Shape } from "../types/shapes";
+import type { Shape } from "../types/shapes.ts";
 
 const HISTORY_LIMIT = 50;
 

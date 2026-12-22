@@ -1,8 +1,28 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import "fake-indexeddb/auto";
-import { listTrash, recoverBoard, renameLocalBoard, importBoards, snapshotBoards, revisionStorage } from "../../src/utils/storage.ts";
-import { createLocalBoard, deleteLocalBoard, listLocalBoards, loadBoard, saveBoard } from "../../src/utils/storage.ts";
+import { listTrash, recoverBoard, updateLocalBoard, importBoards, snapshotBoards, revisionStorage } from "../../src/utils/storage.ts";
+import { createLocalBoard, deleteLocalBoard, listLocalBoards, loadBoard } from "../../src/utils/storage.ts";
+
+async function saveBoard(shapes, id = "default") {
+  const board = revisionStorage(id, () => new Error("conflito"));
+  await board.load();
+  await board.save(shapes);
+}
+
+// Simula dados gravados por versões antigas, sem passar pela validação.
+function writeRaw(key, value) {
+  return new Promise((resolve, reject) => {
+    const open = globalThis.indexedDB.open("whiteboard", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("boards");
+    open.onsuccess = () => {
+      const transaction = open.result.transaction("boards", "readwrite");
+      transaction.objectStore("boards").put(value, key);
+      transaction.oncomplete = () => { open.result.close(); resolve(); };
+      transaction.onerror = () => reject(transaction.error);
+    };
+  });
+}
 
 test("carrega um quadro vazio e persiste a versão mais recente", async () => {
   assert.deepEqual(await loadBoard(), []);
@@ -14,12 +34,15 @@ test("carrega um quadro vazio e persiste a versão mais recente", async () => {
   assert.deepEqual(await loadBoard(), [movedShape]);
 });
 
-test("rejeita dados salvos com forma inválida ou identificador duplicado", async () => {
+test("recusa salvar e rejeita carregar forma inválida ou identificador duplicado", async () => {
   const shape = { id: "s", type: "square", x: 10, y: 20, size: 40 };
-  await saveBoard([{ ...shape, size: -1 }]);
+  await assert.rejects(saveBoard([{ ...shape, size: -1 }]), /não foi salvo/);
+  await assert.rejects(saveBoard([shape, shape]), /não foi salvo/);
+  assert.deepEqual(await loadBoard(), [{ ...shape, x: 25 }]);
+  await writeRaw("default", [shape, shape]);
   await assert.rejects(loadBoard(), /dados inválidos/);
-  await saveBoard([shape, shape]);
-  await assert.rejects(loadBoard(), /dados inválidos/);
+  await assert.rejects(revisionStorage("default", Error).load(), /inválido/);
+  await writeRaw("default", [shape]);
 });
 
 test("lista o Board existente e salva cada novo Board separadamente", async () => {
@@ -46,15 +69,16 @@ test("lista o Board existente e salva cada novo Board separadamente", async () =
   assert.deepEqual(await listLocalBoards(), [imported]);
   assert.deepEqual(await loadBoard(), []);
   assert.deepEqual(await loadBoard(blank.id), []);
-  await assert.rejects(saveBoard([legacyShape], main.id), { name: "AbortError" });
-  await assert.rejects(saveBoard([legacyShape], blank.id), { name: "AbortError" });
+  await assert.rejects(saveBoard([legacyShape], main.id), /conflito/);
+  await assert.rejects(saveBoard([legacyShape], blank.id), /conflito/);
   assert.deepEqual(await loadBoard(imported.id), [importedShape]);
 
   await deleteLocalBoard(imported.id);
   assert.deepEqual(await listLocalBoards(), []);
   await recoverBoard(main.id);
   assert.deepEqual(await loadBoard(), [legacyShape]);
-  await renameLocalBoard(main.id, "Principal");
+  await assert.rejects(updateLocalBoard(main.id, { name: " " }), /Nome inválido/);
+  await updateLocalBoard(main.id, { name: " Principal " });
   assert.deepEqual(await listLocalBoards(), [{ id: "default", name: "Principal" }]);
   await recoverBoard(imported.id, true);
   assert.deepEqual(await listTrash(), [blank]);

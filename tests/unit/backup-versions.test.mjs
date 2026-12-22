@@ -2,7 +2,7 @@ import { test } from "node:test";
 import { Blob } from "node:buffer";
 import assert from "node:assert/strict";
 import "fake-indexeddb/auto";
-import { archiveBackup, backupDates, clearBackups, loadBackup, createLocalBoard, listLocalBoards, updateLocalBoard } from "../../src/utils/storage.ts";
+import { archiveBackup, archiveDue, backupDates, clearBackups, loadBackup, createLocalBoard, listLocalBoards, updateLocalBoard } from "../../src/utils/storage.ts";
 
 test("alterações simultâneas de campos diferentes preservam os demais metadados", async () => {
   const { id } = await createLocalBoard("Aula", []);
@@ -21,4 +21,16 @@ test("backup preserva as três últimas cópias e permite limpá-las", async t =
   assert.equal(await (await loadBackup(10002)).text(), "2");
   await clearBackups();
   assert.deepEqual(await backupDates(), []);
+});
+
+test("cópia interna do backup automático ocorre no máximo a cada 10 minutos", async t => {
+  let time = 1_000_000;
+  t.mock.method(Date, "now", () => time);
+  await clearBackups();
+  assert.equal(await archiveDue(), true);
+  await archiveBackup(new Blob(["1"]));
+  time += 9 * 60_000;
+  assert.equal(await archiveDue(), false);
+  time += 60_000;
+  assert.equal(await archiveDue(), true);
 });

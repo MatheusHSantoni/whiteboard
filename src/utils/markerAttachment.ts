@@ -28,24 +28,25 @@ function overlapLength(from: Point, to: Point, bounds: Bounds): number {
 function textOverlap(text: Text, layer: Layer, stroke: Stroke): number {
   const padding = text.padding();
   const lineHeight = text.fontSize() * text.lineHeight();
-  const origin = text.getAbsoluteTransform(layer).point({ x: padding, y: padding });
+  // Leva o traço ao sistema local do texto para respeitar rotação e escala.
+  const local = text.getAbsoluteTransform(layer).copy().invert();
+  const points: Point[] = [];
+  for (let offset = 0; offset + 1 < stroke.points.length; offset += 2) {
+    points.push(local.point({ x: stroke.x + stroke.points[offset], y: stroke.y + stroke.points[offset + 1] }));
+  }
   const radius = stroke.strokeWidth / 2;
   let score = 0;
   for (const [index, row] of text.textArr.entries()) {
     if (!row.text.trim()) continue;
-    const top = origin.y + index * lineHeight;
+    const top = padding + index * lineHeight;
     const bounds = {
-      left: origin.x - radius,
-      right: origin.x + row.width + radius,
+      left: padding - radius,
+      right: padding + row.width + radius,
       top: top - radius,
       bottom: top + lineHeight + radius,
     };
-    for (let offset = 0; offset < Math.max(2, stroke.points.length - 2); offset += 2) {
-      const from = { x: stroke.x + stroke.points[offset], y: stroke.y + stroke.points[offset + 1] };
-      const to = offset + 2 < stroke.points.length
-        ? { x: stroke.x + stroke.points[offset + 2], y: stroke.y + stroke.points[offset + 3] }
-        : from;
-      score += overlapLength(from, to, bounds);
+    for (let i = 0; i < Math.max(1, points.length - 1); i++) {
+      if (points[i]) score += overlapLength(points[i], points[i + 1] ?? points[i], bounds);
     }
   }
   return score;

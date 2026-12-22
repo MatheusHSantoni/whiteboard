@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { isImportableBoard, MAX_BACKUP_BYTES } from "../types/shapes";
 import { validateBoardImages } from "../utils/boardImage";
 import {
-  importBoards, snapshotBoards, archiveBackup, backupDates, clearBackups, loadBackup,
+  importBoards, snapshotBoards, archiveBackup, archiveDue, backupDates, clearBackups, loadBackup, requestPersistence,
   type BoardSummary,
 } from "../utils/storage";
 
@@ -10,16 +10,18 @@ const picker = (window as Window & {
   showSaveFilePicker?: (options: { suggestedName: string }) => Promise<FileSystemFileHandle>;
 }).showSaveFilePicker;
 
+/** Gera o backup dos quadros restauráveis e informa pelo nome os que ficaram de fora. */
 async function libraryFile() {
-  const boards = await snapshotBoards();
+  const all = await snapshotBoards();
+  const valid = ({ name, shapes }: (typeof all)[number]) => !!name.trim() && name.length <= 100 && isImportableBoard(shapes);
+  const boards = all.filter(valid);
+  const skipped = all.filter(board => !valid(board)).map(({ name }) => name.trim() || "Sem nome");
   if (!boards.length || boards.length > 10000) throw new Error("Selecione de 1 a 10.000 quadros ativos para exportar.");
-  if (boards.some(({ name, shapes }) => !name.trim() || name.length > 100 || !isImportableBoard(shapes))) {
-    throw new Error("Um quadro não pode ser restaurado. O backup anterior foi preservado.");
-  }
   const blob = new Blob([JSON.stringify({ version: 1, boards })], { type: "application/json" });
   if (blob.size > MAX_BACKUP_BYTES) throw new Error("A cópia excede 50 MB. Exporte cada quadro separadamente.");
   for (const { shapes } of boards) await validateBoardImages(shapes);
-  return blob;
+  const note = skipped.length ? " Fora do backup (dados que não podem ser restaurados): " + skipped.join(", ") + "." : "";
+  return { blob, note };
 }
 
 export function useLibraryBackup(enabled: boolean) {
@@ -27,8 +29,10 @@ export function useLibraryBackup(enabled: boolean) {
   const [status, setStatus] = useState("");
   const [dates, setDates] = useState<number[]>([]);
   const [warning, setWarning] = useState("");
+  const [persistent, setPersistent] = useState(true);
   useEffect(() => {
     if (!enabled) return;
+    void requestPersistence().then(setPersistent);
     function refresh() {
       void backupDates().then(setDates).catch(() => setStatus("Histórico de backups indisponível."));
       void navigator.storage?.estimate?.().then(({ usage, quota }) => {
@@ -55,7 +59,7 @@ export function useLibraryBackup(enabled: boolean) {
       if (writing) { pending = true; return; }
       writing = true;
       try {
-        const blob = await libraryFile();
+        const { blob, note } = await libraryFile();
         if (!active) return;
         const stream = await file.createWritable();
         try {
@@ -67,11 +71,13 @@ export function useLibraryBackup(enabled: boolean) {
           throw error;
         }
         if (active) {
-          setStatus("Cópia salva às " + new Date().toLocaleTimeString());
+          setStatus("Cópia salva às " + new Date().toLocaleTimeString() + "." + note);
           try {
-            await archiveBackup(blob);
-            setDates(await backupDates());
-          } catch { setStatus("Arquivo salvo. Sem espaço para manter a versão local. Verifique o armazenamento."); }
+            if (await archiveDue()) {
+              await archiveBackup(blob);
+              setDates(await backupDates());
+            }
+          } catch { setStatus("Arquivo salvo. Sem espaço para manter a versão local. Verifique o armazenamento." + note); }
         }
       } catch (error) {
         if (active) setStatus(error instanceof Error ? error.message : "Falha na cópia automática.");
@@ -97,7 +103,7 @@ export function useLibraryBackup(enabled: boolean) {
       window.removeEventListener("whiteboard-saved", schedule);
     };
   }, [file]);
-  return { file, setFile, status, setStatus, dates, setDates, warning };
+  return { file, setFile, status, setStatus, dates, setDates, warning, persistent };
 }
 
 export function BoardManager({ board, disabled, onRefresh, auto }: {
@@ -109,12 +115,11 @@ export function BoardManager({ board, disabled, onRefresh, auto }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  async function run(task: () => Promise<void>, success = "") {
+  async function run(task: () => Promise<string | void>, success = "") {
     setMessage("");
     setBusy(true);
     try {
-      await task();
-      setMessage(success);
+      setMessage(await task() || success);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Falha na operação.");
     } finally { setBusy(false); }
@@ -140,6 +145,7 @@ export function BoardManager({ board, disabled, onRefresh, auto }: {
       setMessage('');
     }}>Backups</button>
     {auto.warning && <p role="alert">{auto.warning}</p>}
+    {!auto.persistent && !picker && <small>O navegador pode apagar os quadros deste site se faltar espaço. Use “Baixar todos os quadros ativos” para guardar backups.</small>}
     <small aria-live="polite">{auto.status || (auto.dates.length
       ? "Último backup automático em " + new Date(auto.dates[0]).toLocaleString("pt-BR")
       : "Sem backup automático neste navegador.")}</small>
@@ -149,12 +155,14 @@ export function BoardManager({ board, disabled, onRefresh, auto }: {
       <fieldset disabled={busy} style={{ display: "grid", gap: 10, border: 0, padding: 0, minWidth: 0 }}>
         {board && <>
           <button type="button" onClick={() => void run(async () => {
-            const url = URL.createObjectURL(await libraryFile());
+            const { blob, note } = await libraryFile();
+            const url = URL.createObjectURL(blob);
             const link = document.createElement("a");
             link.href = url;
             link.download = "whiteboard-" + new Date().toISOString().slice(0, 10) + ".json";
             link.click();
             setTimeout(() => URL.revokeObjectURL(url), 30000);
+            return note.trim();
           })}>Baixar todos os quadros ativos</button>
         </>}
         <label>Restaurar backup como novos quadros
@@ -165,7 +173,7 @@ export function BoardManager({ board, disabled, onRefresh, auto }: {
           }} />
         </label>
         {picker && <>
-          <small>Enquanto esta aba estiver aberta, o backup atualiza o arquivo escolhido e mantém as três últimas cópias neste navegador. A lixeira fica de fora.</small>
+          <small>Enquanto esta aba estiver aberta, o backup atualiza o arquivo escolhido e mantém neste navegador até três cópias, no máximo uma a cada 10 minutos. A lixeira fica de fora.</small>
           <button type="button" onClick={() => void run(async () => {
             if (auto.file) auto.setFile(undefined);
             else auto.setFile(await picker.call(window, { suggestedName: "whiteboard-auto.json" }));

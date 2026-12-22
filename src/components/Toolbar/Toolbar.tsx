@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { EditorGuide } from "./EditorGuide";
 import pencilIcon from "../../assets/pencil.svg";
 import markerIcon from "../../assets/marker.svg";
@@ -129,8 +129,7 @@ export default function Toolbar({
     onStyleChange(fill ? { fillColor: value, noFill: false } : { color: value });
   }
 
-  useLayoutEffect(() => {
-    function handleShortcut(event: KeyboardEvent) {
+  const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
       if (disabled || event.defaultPrevented) return;
       const target = event.target instanceof HTMLElement ? event.target : null;
       if (target?.isContentEditable || target?.closest("dialog, textarea, input:not([type=color]):not([type=file])")) return;
@@ -177,11 +176,12 @@ export default function Toolbar({
       if (!tool) return;
       event.preventDefault();
       onToolChange(tool.id);
-    }
+  });
 
+  useLayoutEffect(() => {
     window.addEventListener("keydown", handleShortcut);
     return () => window.removeEventListener("keydown", handleShortcut);
-  }, [activeTool, disabled, onToolChange, onDelete, onUndo, onRedo, onStrokeWidthChange, onStyleChange, strokeWidth, style?.bold, styleType]);
+  }, []);
 
   return (
     <nav className="toolbar" aria-label="Ferramentas do quadro">

@@ -7,7 +7,7 @@ import SaveTime from "./components/Toolbar/SaveTime";
 import ClassTools from "./components/ClassTools";
 import { fitNote, includeNoteParts, NOTE_PROMPT, regroup, stickyNotes } from "./utils/stickyNotes";
 import { transformTarget, duplicateShapes, expandSelection } from "./utils/connectors";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import type { Layer } from "konva/lib/Layer";
 import { useBoardTab } from "./hooks/useBoardTab";
@@ -21,12 +21,24 @@ import { eraseStroke } from "./utils/eraseStroke";
 import { useWhiteboard } from "./hooks/useWhiteboard";
 import { MAX_BACKUP_BYTES } from "./types/shapes";
 import { formatList } from "./components/Canvas/textLists";
+import type { Alignment } from "./components/Canvas/alignment";
 import { DEFAULT_DRAWING_COLOR, isImportableBoard, isShapeList, MAX_STROKE_WIDTH, resizeShape, type FreehandTool, type ElementStyle, type Point, type Shape, type TextGeometry, type TextMark, type Tool } from "./types/shapes";
 
 const BOARD_CLIPBOARD_TYPE = "application/x-whiteboard-shapes+json";
 const PASTE_OFFSET = 20;
 
 const BOARD_SURFACES = [[255, 255, 255], [248, 250, 252], [18, 18, 18]] as const;
+
+/**
+ * As setas movem a seleção só com o foco no quadro ou fora de controles; em botões,
+ * links e menus elas continuam servindo para a navegação por teclado.
+ */
+function canMoveWithArrows(target: EventTarget | null) {
+  if (!(target instanceof HTMLElement) || target === document.body) return true;
+  if (target.isContentEditable || target.closest("input, select, textarea, dialog")) return false;
+  if (target.classList.contains("board-area") || target.closest(".quadro")) return true;
+  return !target.closest("button, a, summary, [tabindex]");
+}
 
 function closeBoardActions(button: HTMLButtonElement) {
   const menu = button.closest("details");
@@ -52,21 +64,49 @@ function getBoardSurface(percent: number) {
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 500;
 const ZOOM_STEP = 25;
+/** Um clique da roda do mouse (deltaY ≈ 100) equivale a um passo de 25%. */
+const WHEEL_ZOOM_BASE = 1.25;
+
+type BoardView = { zoom: number; offset: Point };
+
+function round(value: number) {
+  return Math.round(value * 100) / 100 + 0;
+}
+
+function clampZoom(zoom: number) {
+  return round(Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom)));
+}
 
 function initialView(key: string) {
-  const defaults = { zoom: 100, surface: 50, grid: true };
+  const defaults = { zoom: 100, surface: 50, grid: true, offset: { x: 0, y: 0 } };
   try {
     const value = JSON.parse(localStorage.getItem(key) ?? "null");
-    if (Number.isInteger(value?.zoom) && value.zoom >= MIN_ZOOM && value.zoom <= MAX_ZOOM) defaults.zoom = value.zoom;
+    if (Number.isFinite(value?.zoom) && value.zoom >= MIN_ZOOM && value.zoom <= MAX_ZOOM) defaults.zoom = value.zoom;
     if (Number.isInteger(value?.surface) && value.surface >= 0 && value.surface <= 100) defaults.surface = value.surface;
     if (typeof value?.grid === "boolean") defaults.grid = value.grid;
+    if (Number.isFinite(value?.offset?.x) && Number.isFinite(value?.offset?.y)) defaults.offset = { x: value.offset.x, y: value.offset.y };
   } catch { /* As preferências são opcionais. */ }
   return defaults;
 }
 
-function stepZoom(zoom: number, direction: number) {
-  const next = zoom === MIN_ZOOM && direction > 0 ? ZOOM_STEP : zoom + direction * ZOOM_STEP;
-  return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, next));
+/** Avança para o próximo múltiplo de 25%, mesmo partindo de um zoom livre (roda ou pinça). */
+function stepZoom(zoom: number, direction: 1 | -1) {
+  const next = direction > 0 ? Math.floor(zoom / ZOOM_STEP + 1e-9) * ZOOM_STEP + ZOOM_STEP
+    : Math.ceil(zoom / ZOOM_STEP - 1e-9) * ZOOM_STEP - ZOOM_STEP;
+  return clampZoom(next);
+}
+
+function zoomView(view: BoardView, zoom: number, anchor: Point): BoardView {
+  const next = clampZoom(zoom);
+  if (next === view.zoom) return view;
+  const ratio = next / view.zoom;
+  return {
+    zoom: next,
+    offset: {
+      x: round(anchor.x - (anchor.x - view.offset.x) * ratio),
+      y: round(anchor.y - (anchor.y - view.offset.y) * ratio),
+    },
+  };
 }
 
 const instructions: Record<Tool, string> = {
@@ -112,13 +152,6 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
   const [surfacePercent, setSurfacePercent] = useState(view.surface);
   const [focusMode, setFocusMode] = useState(false);
   const surface = getBoardSurface(surfacePercent);
-<<<<<<< HEAD
-  const [showGrid, setShowGrid] = useState(true);
-  const [{ zoom, offset }, setView] = useState({ zoom: 100, offset: { x: 0, y: 0 } });
-  function setZoom(value: number | ((current: number) => number)) {
-    setView(view => ({ ...view, zoom: typeof value === "number" ? value : value(view.zoom) }));
-  }
-=======
   useEffect(() => {
     function focusShortcut(event: KeyboardEvent) {
       if (event.defaultPrevented || event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
@@ -133,14 +166,9 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
     return () => window.removeEventListener("keydown", focusShortcut);
   }, []);
   const [showGrid, setShowGrid] = useState(view.grid);
-  const [zoom, setZoom] = useState(view.zoom);
+  const [{ zoom, offset }, setView] = useState<BoardView>(() => ({ zoom: view.zoom, offset: view.offset }));
+  const [alignment, setAlignment] = useState<Alignment>("free");
   const [menu, setMenu] = useState<Point>();
-  useEffect(() => {
-    try {
-      localStorage.setItem(viewKey + ":settings", JSON.stringify({ surface: surfacePercent, grid: showGrid, zoom }));
-    } catch { /* O desenho continua disponível sem preferências. */ }
-  }, [viewKey, surfacePercent, showGrid, zoom]);
->>>>>>> f2d55fa2b5444b10bbd976fa03d1789585cdb04f
   const editor = useRef<HTMLElement>(null);
   const boardArea = useRef<HTMLDivElement>(null);
   const drawingLayer = useRef<Layer>(null);
@@ -173,22 +201,13 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
       const canvas = event.target.closest(".quadro");
       if (!canvas || event.target.closest(".inline-text-editor, textarea, input, select")) return;
       event.preventDefault();
-      const direction = event.deltaY < 0 ? 1 : -1;
+      // Proporcional ao deslocamento: um clique da roda dá 25%, e os eventos pequenos
+      // e frequentes do trackpad produzem um zoom suave em vez de saltos.
+      const pixels = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 33 : event.deltaY;
+      const factor = WHEEL_ZOOM_BASE ** (-Math.max(-100, Math.min(100, pixels)) / 100);
       const bounds = canvas.getBoundingClientRect();
-      const x = event.clientX - bounds.left;
-      const y = event.clientY - bounds.top;
-      setView(view => {
-        const next = stepZoom(view.zoom, direction);
-        if (next === view.zoom) return view;
-        const ratio = next / view.zoom;
-        return {
-          zoom: next,
-          offset: {
-            x: x - (x - view.offset.x) * ratio,
-            y: y - (y - view.offset.y) * ratio,
-          },
-        };
-      });
+      const anchor = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+      setView(view => zoomView(view, view.zoom * factor, anchor));
     }
 
     // O listener precisa ser não passivo para impedir o zoom do navegador.
@@ -249,6 +268,34 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
   }
   const canExport = !board.loading && !board.loadFailed && !deleting;
   const disabled = replaced || !canExport;
+
+  useEffect(() => {
+    // Uma aba substituída não deve sobrescrever a visualização da aba ativa.
+    if (disabled) return;
+    const timer = setTimeout(() => {
+      try {
+        localStorage.setItem(viewKey + ":settings", JSON.stringify({ surface: surfacePercent, grid: showGrid, zoom, offset }));
+      } catch { /* O desenho continua disponível sem preferências. */ }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [viewKey, surfacePercent, showGrid, zoom, offset, disabled]);
+
+  function canvasCenter(): Point {
+    const bounds = boardArea.current?.querySelector(".quadro")?.getBoundingClientRect();
+    return { x: (bounds?.width ?? 0) / 2, y: (bounds?.height ?? 0) / 2 };
+  }
+
+  /** Aplica o zoom mantendo fixo o ponto da tela indicado (por padrão, o centro do quadro). */
+  function zoomTo(zoom: number | ((current: number) => number), anchor = canvasCenter()) {
+    setView(view => zoomView(view, typeof zoom === "number" ? zoom : zoom(view.zoom), anchor));
+  }
+
+  function changeView(position: Point, scale?: number) {
+    setView(view => ({
+      zoom: scale === undefined ? view.zoom : clampZoom(scale * 100),
+      offset: { x: round(position.x), y: round(position.y) },
+    }));
+  }
   const chosen = useMemo(() => board.shapes.filter(({ id }) => selectedIdSet.has(id)), [board.shapes, selectedIdSet]);
   const units = useMemo(() => selectionUnits(chosen), [chosen]);
   const note = tool === "select" && chosen.length === 2 ? stickyNotes(chosen).get(chosen[0].id) : undefined;
@@ -338,55 +385,54 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
   }
   const previousPaste = useRef<{ payload: string; offset: number } | null>(null);
 
+  function canUseClipboard(event: ClipboardEvent): boolean {
+    const target = event.target;
+    return !event.defaultPrevented && !(target instanceof HTMLElement &&
+      (target.isContentEditable || target.closest("dialog, input, textarea, select")));
+  }
+
+  const copySelection = useEffectEvent((event: ClipboardEvent) => {
+    if (!canUseClipboard(event) || tool !== "select" || !selectedIds.length ||
+        !event.clipboardData || window.getSelection()?.isCollapsed === false) return;
+    event.clipboardData.setData(BOARD_CLIPBOARD_TYPE, JSON.stringify(
+      board.shapes.filter((shape) => selectedIdSet.has(shape.id)),
+    ));
+    previousPaste.current = null;
+    event.preventDefault();
+  });
+
+  const pasteShapes = useEffectEvent((event: ClipboardEvent) => {
+    if (!canUseClipboard(event)) return;
+    const payload = event.clipboardData?.getData(BOARD_CLIPBOARD_TYPE);
+    if (!payload) return;
+
+    let data: unknown;
+    try {
+      data = JSON.parse(payload);
+    } catch {
+      return;
+    }
+    if (!isShapeList(data) || !data.length) return;
+    const last = previousPaste.current;
+    const offset = last?.payload === payload ? last.offset + PASTE_OFFSET : PASTE_OFFSET;
+    previousPaste.current = { payload, offset };
+    const copies = duplicateShapes(data, offset);
+    if (!isImportableBoard(copies)) return;
+    event.preventDefault();
+    board.setShapes((shapes) => [...shapes, ...copies]);
+    setSelectedIds(copies.map(({ id }) => id));
+    setTool("select");
+  });
+
   useEffect(() => {
     if (disabled) return;
-
-    function canUseClipboard(event: ClipboardEvent): boolean {
-      const target = event.target;
-      return !event.defaultPrevented && !(target instanceof HTMLElement &&
-        (target.isContentEditable || target.closest("dialog, input, textarea, select")));
-    }
-
-    function copy(event: ClipboardEvent) {
-      if (!canUseClipboard(event) || tool !== "select" || !selectedIds.length ||
-          !event.clipboardData || window.getSelection()?.isCollapsed === false) return;
-      event.clipboardData.setData(BOARD_CLIPBOARD_TYPE, JSON.stringify(
-        board.shapes.filter((shape) => selectedIdSet.has(shape.id)),
-      ));
-      previousPaste.current = null;
-      event.preventDefault();
-    }
-
-    function paste(event: ClipboardEvent) {
-      if (!canUseClipboard(event)) return;
-      const payload = event.clipboardData?.getData(BOARD_CLIPBOARD_TYPE);
-      if (!payload) return;
-
-      let data: unknown;
-      try {
-        data = JSON.parse(payload);
-      } catch {
-        return;
-      }
-      if (!isShapeList(data) || !data.length) return;
-      const last = previousPaste.current;
-      const offset = last?.payload === payload ? last.offset + PASTE_OFFSET : PASTE_OFFSET;
-      previousPaste.current = { payload, offset };
-      const copies = duplicateShapes(data, offset);
-      if (!isImportableBoard(copies)) return;
-      event.preventDefault();
-      board.setShapes((shapes) => [...shapes, ...copies]);
-      setSelectedIds(copies.map(({ id }) => id));
-      setTool("select");
-    }
-
-    window.addEventListener("copy", copy);
-    window.addEventListener("paste", paste);
+    window.addEventListener("copy", copySelection);
+    window.addEventListener("paste", pasteShapes);
     return () => {
-      window.removeEventListener("copy", copy);
-      window.removeEventListener("paste", paste);
+      window.removeEventListener("copy", copySelection);
+      window.removeEventListener("paste", pasteShapes);
     };
-  }, [board.shapes, board.setShapes, disabled, selectedIds, selectedIdSet, tool]);
+  }, [disabled]);
 
   async function importPdf(file: File) {
     const layer = drawingLayer.current;
@@ -533,8 +579,8 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
     };
   }, []);
 
-  function moveShapes(ids: string[], delta: Point) {
-    board.setShapes((shapes) => moveConnectedShapes(shapes, ids, delta));
+  function moveShapes(ids: string[], delta: Point, historyGroup?: symbol) {
+    board.setShapes((shapes) => moveConnectedShapes(shapes, ids, delta), historyGroup);
   }
 
   function duplicate() {
@@ -545,20 +591,23 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
     setTool("select");
   }
 
+  // Uma sequência de setas (inclusive a repetição da tecla) vira um único passo de desfazer.
+  const arrowMove = useRef<{ group: symbol; time: number } | null>(null);
   useEffect(() => {
     if (disabled || tool !== "select" || !selectedIds.length) return;
     function shortcut(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.altKey || document.querySelector("dialog[open]") ||
-          (event.target instanceof HTMLElement && (event.target.isContentEditable ||
-          event.target.closest("textarea,input,select,summary")))) return;
-      if (event.ctrlKey || event.metaKey) return;
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
+          document.querySelector("dialog[open]") || !canMoveWithArrows(event.target)) return;
       const step = event.shiftKey ? 10 : 1;
       const movement: Record<string, Point> = {
         ArrowUp:{x:0,y:-step}, ArrowDown:{x:0,y:step}, ArrowLeft:{x:-step,y:0}, ArrowRight:{x:step,y:0},
       };
       if (!Object.hasOwn(movement,event.key)) return;
       event.preventDefault();
-      moveShapes(selectedIds, movement[event.key]);
+      const last = arrowMove.current;
+      const group = last && (event.repeat || event.timeStamp - last.time < 500) ? last.group : Symbol("arrow-move");
+      arrowMove.current = { group, time: event.timeStamp };
+      moveShapes(selectedIds, movement[event.key], group);
     }
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
@@ -796,7 +845,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
             const zoomIn = event.key === "+" || event.key === "=";
             if (!zoomIn && event.key !== "-") return;
             event.preventDefault();
-            setZoom((value) => stepZoom(value, zoomIn ? 1 : -1));
+            zoomTo((value) => stepZoom(value, zoomIn ? 1 : -1));
           }}
         >
           <Whiteboard
@@ -805,7 +854,6 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
             penOnly={penOnly}
             onDraftChange={setDraftActive}
             loading={board.loading || board.loadFailed}
-            onZoom={factor => setZoom(Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(factor * 100))))}
             onRotate={(id, rotation) => updateShape(id, shape => ({ ...shape, rotation }))}
             exportingPng={exportingPng}
             viewKey={viewKey}
@@ -815,7 +863,8 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
             strokeWidth={strokeWidth}
             scale={zoom / 100}
             offset={offset}
-            onPan={position => setView(view => ({ ...view, offset: position }))}
+            onViewChange={changeView}
+            alignment={alignment}
             surface={surface}
             showGrid={showGrid}
             onErase={eraseAt}
@@ -838,7 +887,8 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
             onConnectorEnd={changeConnectorEnd}
           />
           {!disabled && <ClassTools withFullLayer={withFullLayer} shapes={board.shapes} setShapes={board.setShapes} boardId={boardId}
-            layer={drawingLayer} scale={zoom/100} onZoom={(scale: number) => setZoom(Math.round(scale*100))}
+            layer={drawingLayer} scale={zoom/100} onViewChange={changeView}
+            alignment={alignment} onAlignmentChange={setAlignment}
             onClear={(select) => { setSelectedIds([]); if (select) setTool("select"); }}/>}
           <div className="selection-announcement" aria-live="polite">
             {!disabled && selected && <span className="object-announcement">{objectName(selected)} selecionado</span>}
@@ -852,16 +902,16 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
               type="button"
               aria-label="Diminuir zoom"
               disabled={zoom <= MIN_ZOOM}
-              onClick={() => setZoom((value) => stepZoom(value, -1))}
+              onClick={() => zoomTo((value) => stepZoom(value, -1))}
             >−</button>
-            <button type="button" className="zoom-reset" title="Restaurar zoom para 100%" onClick={() => setZoom(100)}>
-              {zoom}%
+            <button type="button" className="zoom-reset" title="Restaurar zoom para 100%" onClick={() => zoomTo(100)}>
+              {Math.round(zoom)}%
             </button>
             <button
               type="button"
               aria-label="Aumentar zoom"
               disabled={zoom >= MAX_ZOOM}
-              onClick={() => setZoom((value) => stepZoom(value, 1))}
+              onClick={() => zoomTo((value) => stepZoom(value, 1))}
             >+</button>
             {(["Desfazer", "Refazer"] as const).map((label, index) => (
               <button key={label} type="button" className="history-button"

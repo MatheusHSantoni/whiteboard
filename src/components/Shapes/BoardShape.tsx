@@ -65,7 +65,7 @@ function BoardShape({
 
   useLayoutEffect(() => {
     if (showHandles && textNode.current) setTextHeight(textNode.current.height());
-  });
+  }, [showHandles, savedShape, dragText]);
 
   function getTextResizeGeometry(point: Point | null | undefined) {
     const gesture = textGesture.current;
@@ -351,7 +351,8 @@ function BoardShape({
   );
 }
 
-// Somente o texto e os elementos com alças recebem eventos próprios de edição.
+// Os callbacks de edição são estáveis ou só usados com alças; por isso não entram na comparação.
+// Elementos com alças sempre renderizam para acompanhar os gestos de redimensionamento.
 export default memo(BoardShape, (a,b) =>
-  a.shape === b.shape && a.shape.type !== "text" && !a.showHandles && !b.showHandles &&
+  a.shape === b.shape && !a.showHandles && !b.showHandles && !a.onChecklistChange === !b.onChecklistChange &&
   a.selectionMode === b.selectionMode && a.preview === b.preview && a.dark === b.dark && a.scale === b.scale);

@@ -1,4 +1,4 @@
-import { hasImageSignature, IMAGE_TYPES, MAX_IMAGE_BYTES, type Shape } from "../types/shapes";
+import { hasImageSignature, IMAGE_TYPES, MAX_IMAGE_BYTES, type Shape } from "../types/shapes.ts";
 
 const MAX_PIXELS = 24_000_000;
 

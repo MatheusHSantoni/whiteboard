@@ -82,6 +82,8 @@ export function revisionStorage(id: string, conflict: () => Error) {
       return shapes ?? [];
     },
     async save(shapes: Shape[]) {
+      // Gravar dados inválidos tornaria o quadro inteiro ilegível na próxima abertura.
+      if (!isShapeList(shapes)) throw new Error("O quadro contém elementos inválidos e não foi salvo.");
       let stale = false;
       try {
         await withBoardStore("readwrite", (store) => {
@@ -129,24 +131,6 @@ function writeWithHistory(store: IDBObjectStore, id: string, shapes: Shape[]) {
   };
 }
 
-export async function saveBoard(shapes: Shape[], id = BOARD_KEY): Promise<void> {
-  await withBoardStore("readwrite", (store) => {
-    // A checagem e a gravação compartilham a transação para não recriar um Board excluído.
-    const metadata = id === BOARD_KEY ? LEGACY_REMOVED : SUMMARY_PREFIX + id;
-    const request = store.getKey(metadata);
-    request.onsuccess = () => {
-      const exists = request.result !== undefined;
-      if (id === BOARD_KEY ? exists : !exists) {
-        store.transaction.abort();
-        return;
-      }
-      writeWithHistory(store, id, shapes);
-      advanceRevision(store, id);
-    };
-    return request;
-  });
-}
-
 export async function listLocalBoards(): Promise<BoardSummary[]> {
   const rows: Array<BoardSummary | true> = await withBoardStore("readonly", (store) =>
     store.getAll(IDBKeyRange.bound(SUMMARY_PREFIX, SUMMARY_PREFIX + "\uffff")),
@@ -162,7 +146,7 @@ function boardId() {
   ).join("");
 }
 
-export type BoardCopy = Omit<BoardSummary, "id"> & { shapes: Shape[] };
+type BoardCopy = Omit<BoardSummary, "id"> & { shapes: Shape[] };
 
 export async function importBoards(copies: BoardCopy[]): Promise<BoardSummary[]> {
   if (!copies.length || !copies.every((copy) => copy && typeof copy.name === "string" &&
@@ -198,11 +182,6 @@ async function changeBoard(id: string, action: (store: IDBObjectStore, board: Bo
     };
     return request;
   });
-}
-
-export function renameLocalBoard(id: string, name: string) {
-  if (!name.trim() || name.length > 100) throw new Error("Nome inválido.");
-  return changeBoard(id, (store, board) => store.put({ ...board, name: name.trim() }, SUMMARY_PREFIX + id));
 }
 
 export function deleteLocalBoard(id: string, expected?: number) {
@@ -273,7 +252,15 @@ export async function snapshotBoards(): Promise<BoardCopy[]> {
 export const versions = (id: string): Promise<Snapshot[]> =>
   withBoardStore<Snapshot[]>("readonly", store => store.get("versions:" + id)).then(rows => rows ?? []);
 
-export const restoreLocalBoard = (id: string) => recoverBoard(id);
+let persistence: Promise<boolean> | undefined;
+/** Pede ao navegador para não apagar o IndexedDB sob pressão de espaço. Resolve false sem a API. */
+export function requestPersistence() {
+  return persistence ??= (async () => {
+    const storage = globalThis.navigator?.storage;
+    if (!storage?.persist) return false;
+    try { return await storage.persisted() || await storage.persist(); } catch { return false; }
+  })();
+}
 
 const backupKeys = IDBKeyRange.bound("backup:", "backup:\uffff");
 export async function archiveBackup(blob: Blob) {
@@ -289,10 +276,22 @@ export async function archiveBackup(blob: Blob) {
 
 export const backupDates = () => withBoardStore("readonly", store => store.getAllKeys(backupKeys))
   .then(keys => keys.reverse().map(key => Number(String(key).slice(7))));
+
+const ARCHIVE_INTERVAL = 10 * 60_000;
+/** A cópia interna é limitada a uma a cada 10 minutos e evita o armazenamento quase cheio. */
+export async function archiveDue() {
+  const [last] = await backupDates();
+  if (last && Date.now() - last < ARCHIVE_INTERVAL) return false;
+  const estimate = await globalThis.navigator?.storage?.estimate?.().catch(() => undefined);
+  return !estimate?.quota || (estimate.usage ?? 0) <= estimate.quota * .7;
+}
+
 export const loadBackup = (time: number) =>
   withBoardStore<Blob | undefined>("readonly", store => store.get("backup:" + time));
 export const clearBackups = () => withBoardStore("readwrite", store => store.delete(backupKeys), false);
 
-export function updateLocalBoard(id: string, changes: Partial<Omit<BoardSummary, "id">>) {
-  return changeBoard(id, (store, board) => store.put({ ...board, ...changes }, SUMMARY_PREFIX + id));
+export async function updateLocalBoard(id: string, changes: Partial<Omit<BoardSummary, "id">>) {
+  if (changes.name !== undefined && (!changes.name.trim() || changes.name.length > 100)) throw new Error("Nome inválido.");
+  const name = changes.name?.trim();
+  return changeBoard(id, (store, board) => store.put({ ...board, ...changes, ...(name && { name }) }, SUMMARY_PREFIX + id));
 }

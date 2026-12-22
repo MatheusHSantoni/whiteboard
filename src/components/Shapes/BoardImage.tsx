@@ -1,9 +1,11 @@
 import "konva/lib/shapes/Image.js";
 import "konva/lib/shapes/Transformer.js";
+import "konva/lib/shapes/Rect.js";
+import "konva/lib/shapes/Text.js";
 import { useEffect, useRef, useState } from "react";
 import type { Image as KonvaImage } from "konva/lib/shapes/Image";
 import type { Transformer as KonvaTransformer } from "konva/lib/shapes/Transformer";
-import { Image as CanvasImage, Transformer } from "react-konva/lib/ReactKonvaCore.js";
+import { Image as CanvasImage, Rect, Text, Transformer } from "react-konva/lib/ReactKonvaCore.js";
 import { MAX_IMAGE_DIMENSION, type Shape } from "../../types/shapes";
 
 type BoardImageProps = {
@@ -13,20 +15,32 @@ type BoardImageProps = {
 };
 
 export default function BoardImage({ shape, selected, onResize }: BoardImageProps) {
-  const [image, setImage] = useState<HTMLImageElement>();
+  // O estado guarda a origem para descartar o resultado de uma imagem anterior.
+  const [loaded, setLoaded] = useState<{ src: string; image?: HTMLImageElement }>();
+  const image = loaded?.src === shape.src ? loaded.image : undefined;
+  const failed = loaded?.src === shape.src && !loaded.image;
   const imageNode = useRef<KonvaImage>(null);
   const transformer = useRef<KonvaTransformer>(null);
 
   useEffect(() => {
     const bitmap = new Image();
-    bitmap.onload = () => setImage(bitmap);
+    bitmap.onload = () => setLoaded({ src: shape.src, image: bitmap });
+    bitmap.onerror = () => setLoaded({ src: shape.src });
     bitmap.src = shape.src;
-    return () => { bitmap.onload = null; };
+    return () => { bitmap.onload = bitmap.onerror = null; };
   }, [shape.src]);
 
   useEffect(() => {
     if (selected && imageNode.current) transformer.current?.nodes([imageNode.current]);
   }, [selected, image]);
+
+  if (failed) return (
+    <>
+      <Rect width={shape.width} height={shape.height} fill="#f3f4f6" stroke="#cbd5e1" strokeWidth={1} />
+      <Text text="Imagem indisponível" width={shape.width} height={shape.height} align="center"
+        verticalAlign="middle" fontSize={12} fill="#64748b" listening={false} />
+    </>
+  );
 
   return (
     <>

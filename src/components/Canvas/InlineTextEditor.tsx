@@ -47,6 +47,7 @@ export default function InlineTextEditor({ initialText, initialBold, initialMark
   const [bold, setBold] = useState(initialBold);
   const [selection, setSelection] = useState({ start: 0, end: 0 });
   const editor = useRef<HTMLTextAreaElement>(null);
+  const focused = useRef(false);
   useLayoutEffect(() => {
     onDraft(text, marks, bold);
   }, [text, marks, bold, onDraft]);
@@ -118,13 +119,19 @@ export default function InlineTextEditor({ initialText, initialBold, initialMark
     setText(result.text);
   }
 
-  function format(property: "color" | "highlight", value?: string) {
-    for (let index = selection.start; index < selection.end; index++) {
-      const updated = { ...styles.get(index), index, [property]: value };
-      if (updated.color || updated.highlight || updated.bold !== undefined) styles.set(index, updated);
-      else styles.delete(index);
+  /** Aplica `patch` aos caracteres de start a end, descartando marcas que ficaram vazias. */
+  function patchMarks(start: number, end: number, patch: Partial<Omit<TextMark, "index">>) {
+    const next = new Map(styles);
+    for (let index = start; index < end; index++) {
+      const mark = { ...next.get(index), index, ...patch };
+      if (mark.color || mark.highlight || mark.bold !== undefined) next.set(index, mark);
+      else next.delete(index);
     }
-    setMarks([...styles.values()].sort((left, right) => left.index - right.index));
+    setMarks([...next.values()].sort((left, right) => left.index - right.index));
+  }
+
+  function format(property: "color" | "highlight", value?: string) {
+    patchMarks(selection.start, selection.end, { [property]: value });
   }
 
   function commit() {
@@ -143,12 +150,7 @@ export default function InlineTextEditor({ initialText, initialBold, initialMark
     const base = Boolean(bold);
     const indexes = Array.from({ length: end - start }, (_, offset) => start + offset);
     const enabled = !indexes.every((index) => styles.get(index)?.bold ?? base);
-    for (const index of indexes) {
-      const mark = { ...styles.get(index), index, bold: enabled === base ? undefined : enabled };
-      if (mark.color || mark.highlight || mark.bold !== undefined) styles.set(index, mark);
-      else styles.delete(index);
-    }
-    setMarks([...styles.values()].sort((left, right) => left.index - right.index));
+    patchMarks(start, end, { bold: enabled === base ? undefined : enabled });
   }
 
   return (
@@ -184,7 +186,12 @@ export default function InlineTextEditor({ initialText, initialBold, initialMark
         rows={1}
         maxLength={MAX_TEXT_LENGTH}
         value={text}
-        onFocus={(event) => event.currentTarget.setSelectionRange(text.length, text.length)}
+        onFocus={(event) => {
+          // Só no primeiro foco: voltar da barra de formatação deve manter o trecho selecionado.
+          if (focused.current) return;
+          focused.current = true;
+          event.currentTarget.setSelectionRange(text.length, text.length);
+        }}
         onSelect={(event) => setSelection({
           start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd,
         })}

@@ -1,5 +1,5 @@
 import { useState, type RefObject } from "react";
-import { MAX_IMAGE_BYTES, MAX_TEXT_LENGTH, type Shape } from "../types/shapes";
+import { hasImageSignature, MAX_TEXT_LENGTH, type Shape } from "../types/shapes";
 import { expandSelection } from "../utils/connectors";
 import { regroup, stickyNotes } from "../utils/stickyNotes";
 import "./Objects.css";
@@ -37,19 +37,24 @@ function Crop({ shape, update }: {shape: Extract<Shape, {type:"image"}>; update:
       await image.decode();
       const canvas = document.createElement("canvas");
       const w = width * image.width, h = height * image.height;
-      const ratio = Math.min(1, 4096 / Math.max(w,h));
-      canvas.width = Math.max(1, Math.round(w*ratio));
-      canvas.height = Math.max(1, Math.round(h*ratio));
-      canvas.getContext("2d")!.drawImage(image, image.width*left/100, image.height*top/100, w, h, 0,0,canvas.width,canvas.height);
-      const src = canvas.toDataURL("image/png");
-      if (!src.startsWith("data:image/png") || src.length > 4*Math.ceil(MAX_IMAGE_BYTES/3)) throw new Error();
+      // Mantém o formato de origem (JPEG/WebP comprimem fotos) e reduz a resolução até caber em 5 MB.
+      const type = /^data:(image\/(?:jpeg|webp));/.exec(shape.src)?.[1] ?? "image/png";
+      let ratio = Math.min(1, 4096 / Math.max(w,h));
+      let src = "";
+      for (let attempt = 0; attempt < 12 && !hasImageSignature(src); attempt++, ratio *= .8) {
+        canvas.width = Math.max(1, Math.round(w*ratio));
+        canvas.height = Math.max(1, Math.round(h*ratio));
+        canvas.getContext("2d")!.drawImage(image, image.width*left/100, image.height*top/100, w, h, 0,0,canvas.width,canvas.height);
+        src = canvas.toDataURL(type, .9);
+      }
+      if (!hasImageSignature(src)) throw new Error();
       update(shape.id, current => current === shape ? {
         ...shape, src, width: shape.width*width, height: shape.height*height,
       } : current);
       setEdges([0,0,0,0]);
       setError("");
     } catch {
-      setError("Não foi possível recortar. Tente uma área menor que 5 MB.");
+      setError("Não foi possível recortar a imagem dentro do limite de 5 MB. Tente uma área menor.");
     }
   }
   return <section className="object-crop">

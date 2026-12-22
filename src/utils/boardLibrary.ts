@@ -1,7 +1,7 @@
-import { isImportableBoard, isShapeList, MAX_BACKUP_BYTES, type Shape } from "../types/shapes";
-import { validateBoardImages } from "./boardImage";
-import { versions, listTrash, restoreLocalBoard, updateLocalBoard, type Snapshot, loadBoard, createLocalBoard, listLocalBoards, revisionStorage, type BoardSummary } from "./storage";
-export type { BoardSummary } from "./storage";
+import { isImportableBoard, isShapeList, MAX_BACKUP_BYTES, type Shape } from "../types/shapes.ts";
+import { validateBoardImages } from "./boardImage.ts";
+import { versions, listTrash, recoverBoard, updateLocalBoard, type Snapshot, loadBoard, createLocalBoard, listLocalBoards, revisionStorage, type BoardSummary } from "./storage.ts";
+export type { BoardSummary } from "./storage.ts";
 
 const BACKUP_VERSION = 1;
 
@@ -58,7 +58,8 @@ function serverStorage(id: string): BoardStorage {
 export const localLibrary = {
   list: listLocalBoards,
   trash: listTrash,
-  restore: restoreLocalBoard,
+  restore: (id: string) => recoverBoard(id),
+  purge: (id: string) => recoverBoard(id, true),
   update: updateLocalBoard,
   versions,
   snapshot: (id: string, revision: number) => loadBoard("copy:" + id + ":" + revision),
@@ -73,6 +74,7 @@ export const serverLibrary = {
   storage: serverStorage,
   trash: () => request<BoardSummary[]>("/trash"),
   restore: (id: string) => request<void>("/" + id, "PATCH", { restore: true }),
+  purge: (id: string) => request<void>("/" + id + "?purge=1", "DELETE", {}),
   update: (id: string, changes: Partial<Omit<BoardSummary, "id">>) => request<void>("/" + id, "PATCH", changes),
   versions: (id: string) => request<Snapshot[]>("/" + id + "/history"),
   snapshot: (id: string, revision: number) => request<Shape[]>("/" + id + "/history/" + revision),

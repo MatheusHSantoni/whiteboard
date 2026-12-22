@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject, type SetStateAction } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject, type SetStateAction } from "react";
 import type { Layer } from "konva/lib/Layer";
-import type { Shape, Point } from "../types/shapes";
+import type { Shape } from "../types/shapes";
+import type { Alignment } from "./Canvas/alignment";
 import type { Frame } from "../utils/classPdf";
 import { templates, makeTemplate } from "../utils/classTemplates";
 import "./classTools.css";
@@ -10,19 +11,18 @@ type Page = Frame & { name: string; imageId?: string };
 type Props = {
   withFullLayer: <T>(action: () => T) => T;
   layer: RefObject<Layer | null>; boardId: string; shapes: Shape[];
-  scale: number; onZoom: (factor: number) => void; onClear: (select?: boolean) => void;
+  scale: number; onClear: (select?: boolean) => void;
+  onViewChange: (offset: { x: number; y: number }, scale?: number) => void;
+  alignment: Alignment; onAlignmentChange: (alignment: Alignment) => void;
   setShapes: (update: SetStateAction<Shape[]>) => void;
 };
-function view(detail: {position?: Point; mode?: string}) {
-  window.dispatchEvent(new CustomEvent("board-view",{detail}));
-}
 function readPages(key:string): Page[] {
   try {
     const pages = JSON.parse(localStorage.getItem(key) ?? "[]");
     return Array.isArray(pages) ? pages.filter(p=>p && typeof p.name==="string" && [p.x,p.y,p.width,p.height].every(Number.isFinite) && p.width>0 && p.height>0) : [];
   } catch { return []; }
 }
-export default function ClassTools({ layer, boardId, shapes, scale, onZoom, onClear, setShapes, withFullLayer }: Props) {
+export default function ClassTools({ layer, boardId, shapes, scale, onViewChange, alignment, onAlignmentChange, onClear, setShapes, withFullLayer }: Props) {
   const key = "lesson-pages:"+boardId;
   const [savedPages, setPages] = useState(()=>readPages(key));
   // A imagem pode voltar ao refazer a importação. Preserve sua área na cópia local.
@@ -46,7 +46,6 @@ export default function ClassTools({ layer, boardId, shapes, scale, onZoom, onCl
   const trigger = useRef<HTMLButtonElement>(null);
   const lastTrail = useRef(0);
   const active = Boolean(present || laser || shade);
-  const [mode,setMode] = useState("free");
   const [seconds,setSeconds] = useState(0);
   const [running,setRunning] = useState(false);
   const [current,setCurrent] = useState(0);
@@ -66,8 +65,7 @@ export default function ClassTools({ layer, boardId, shapes, scale, onZoom, onCl
     const l=layer.current!;
     const z=fit? Math.max(.01,Math.min(2,Math.floor(100*Math.min((l.width()-36)/frame.width,(l.height()-130)/frame.height))/100)):scale;
     const p=center(frame);
-    onZoom(z);
-    view({position:{x:l.width()/2-p.x*z,y:l.height()/2-p.y*z+20}});
+    onViewChange({x:l.width()/2-p.x*z,y:l.height()/2-p.y*z+20}, z);
     setOpen(false);
   }
   function mountedBounds() {
@@ -104,7 +102,11 @@ export default function ClassTools({ layer, boardId, shapes, scale, onZoom, onCl
   function stop() {
     if (present && document.fullscreenElement === document.documentElement) void document.exitFullscreen().catch(() => {});
     setPresent(false); setLaser(false); setOpen(false); setShade(undefined); setWidget(undefined);
-    requestAnimationFrame(()=>trigger.current?.focus());
+    // Devolve o foco ao botão Tools só se nada o recebeu nesse meio-tempo (ex.: um clique no quadro).
+    requestAnimationFrame(()=>{
+      const focused=document.activeElement;
+      if(!focused || focused===document.body) trigger.current?.focus();
+    });
   }
   function point(event: ReactPointerEvent<HTMLDivElement>) {
     if (!event.isPrimary) return;
@@ -192,46 +194,46 @@ export default function ClassTools({ layer, boardId, shapes, scale, onZoom, onCl
       width:frame.width*scale,height:frame.height*scale,pixelRatio:ratio/scale,
     });
   }
+  const drawThumbnails = useEffectEvent(()=>withFullLayer(()=>{
+    const l=layer.current;
+    if(!l)return;
+    panel.current?.querySelectorAll<HTMLCanvasElement>(".lesson-row canvas").forEach((canvas,i)=>{
+      const ctx=canvas.getContext("2d");
+      if(!pages[i] || !ctx)return;
+      ctx.clearRect(0,0,96,54);
+      ctx.drawImage(preview(l,pages[i],96,54),0,0);
+    });
+  }));
   useEffect(()=>{
     if(!open || !showPages || !pages.length)return;
-    const id=requestAnimationFrame(()=>withFullLayer(()=>{
-      const l=layer.current;
-      if(!l)return;
-      panel.current?.querySelectorAll<HTMLCanvasElement>(".lesson-row canvas").forEach((canvas,i)=>{
-        const ctx=canvas.getContext("2d");
-        if(!pages[i] || !ctx)return;
-        ctx.clearRect(0,0,96,54);
-        ctx.drawImage(preview(l,pages[i],96,54),0,0);
-      });
-    }));
+    const id=requestAnimationFrame(()=>drawThumbnails());
     return ()=>cancelAnimationFrame(id);
   },[open,showPages,pages,shapes,scale]);
+  // O minimapa captura o conteúdo quando o quadro muda e redesenha a área visível periodicamente.
+  const minimap = useRef<{bounds:Frame; image:HTMLCanvasElement} | null>(null);
+  const captureMap = useEffectEvent(()=>withFullLayer(()=>{
+    const l=layer.current;
+    if(!l)return;
+    const bounds=mountedBounds();
+    minimap.current={bounds,image:preview(l,bounds,348,196)};
+  }));
+  const drawMap = useEffectEvent(()=>{
+    const ctx=mini.current?.getContext("2d"), captured=minimap.current;
+    if(!ctx || !captured || !layer.current)return;
+    const b=captured.bounds, v=screen();
+    const x=Math.min(b.x,v.x),y=Math.min(b.y,v.y);
+    const k=Math.min(174/(Math.max(b.x+b.width,v.x+v.width)-x),98/(Math.max(b.y+b.height,v.y+v.height)-y));
+    region.current={x,y,width:174/k,height:98/k};
+    ctx.clearRect(0,0,174,98);
+    ctx.drawImage(captured.image,(b.x-x)*k,(b.y-y)*k,b.width*k,b.height*k);
+    ctx.strokeStyle="#2f86ed";
+    ctx.strokeRect((v.x-x)*k,(v.y-y)*k,v.width*k,v.height*k);
+  });
   useEffect(()=>{
     if(!map || active)return;
-    let bounds:Frame;
-    let image:HTMLCanvasElement;
-    const init=requestAnimationFrame(()=>withFullLayer(()=>{
-      if(!layer.current)return;
-      bounds=mountedBounds();
-      image=preview(layer.current,bounds,348,196);
-      refresh();
-    }));
-    function refresh(){
-      const canvas=mini.current, l=layer.current;
-      if(!canvas || !l)return;
-      const ctx=canvas.getContext("2d");
-      if(!ctx)return;
-      if(!image)return;
-      const b=bounds, v=screen();
-      const x=Math.min(b.x,v.x),y=Math.min(b.y,v.y);
-      const k=Math.min(174/(Math.max(b.x+b.width,v.x+v.width)-x),98/(Math.max(b.y+b.height,v.y+v.height)-y));
-      region.current={x,y,width:174/k,height:98/k};
-      ctx.clearRect(0,0,174,98);
-      ctx.drawImage(image,(b.x-x)*k,(b.y-y)*k,b.width*k,b.height*k);
-      ctx.strokeStyle="#2f86ed";
-      ctx.strokeRect((v.x-x)*k,(v.y-y)*k,v.width*k,v.height*k);
-    }
-    const timer=setInterval(refresh,500);
+    minimap.current=null;
+    const init=requestAnimationFrame(()=>{captureMap();drawMap();});
+    const timer=setInterval(()=>drawMap(),500);
     return ()=>{clearInterval(timer);cancelAnimationFrame(init);};
   },[map,shapes,scale,active]);
   async function pdf(all:boolean) {
@@ -287,13 +289,13 @@ export default function ClassTools({ layer, boardId, shapes, scale, onZoom, onCl
         <header><strong>Tools</strong><button aria-label="Fechar recursos" onClick={()=>{setOpen(false);trigger.current?.focus();}}>×</button></header>
         <div className="lesson-grid">
           <button onClick={()=>focus(content())}>Enquadrar tudo</button>
-          <button onClick={()=>{view({position:{x:0,y:0}});onZoom(1);setOpen(false);}}>Voltar à origem</button>
+          <button onClick={()=>{onViewChange({x:0,y:0},1);setOpen(false);}}>Voltar à origem</button>
           <button aria-pressed={map} onClick={()=>{setMap(!map);setOpen(false);}}>Minimapa</button>
           <button onClick={()=>{onClear();setLaser(true);setOpen(false);}}>Ponteiro laser</button>
           {(["Cortina","Holofote"] as const).map(name=><button key={name} onClick={()=>{onClear();setShade(name);setOpen(false);}}>{name}</button>)}
         </div>
         <label><input type="checkbox" checked={trail} onChange={e=>setTrail(e.target.checked)}/>Rastro do laser</label>
-        <label>Alinhamento <select value={mode} onChange={e=>{setMode(e.target.value);view({mode:e.target.value});}}>
+        <label>Alinhamento <select value={alignment} onChange={e=>onAlignmentChange(e.target.value as Alignment)}>
           <option value="free">Livre</option><option value="grid">Encaixar na grade</option><option value="guides">Guias inteligentes</option>
         </select></label>
         <details open><summary>Inserir no centro</summary>

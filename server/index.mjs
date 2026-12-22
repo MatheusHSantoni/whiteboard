@@ -9,7 +9,8 @@ import console from "node:console";
 import { URL } from "node:url";
 import { isShapeList } from "../src/types/shapes.ts";
 
-const { WHITEBOARD_USER, WHITEBOARD_PASSWORD, WHITEBOARD_DB, PORT, HOST } = process.env;
+const { WHITEBOARD_USER, WHITEBOARD_PASSWORD, WHITEBOARD_DB, PORT, HOST, TRUST_PROXY } = process.env;
+const trustProxy = TRUST_PROXY === "1";
 if (!WHITEBOARD_USER || WHITEBOARD_USER.includes(":") || !WHITEBOARD_PASSWORD) {
   throw new Error("Defina WHITEBOARD_USER e WHITEBOARD_PASSWORD para iniciar o servidor.");
 }
@@ -65,7 +66,16 @@ const authorization = hash("Basic " + Buffer.from(WHITEBOARD_USER + ":" + WHITEB
 const mime = {
   ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".svg": "image/svg+xml",
   ".png": "image/png", ".ico": "image/x-icon", ".webp": "image/webp",
-  ".ttf": "font/ttf",
+  ".ttf": "font/ttf", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json",
+};
+const securityHeaders = {
+  "Cache-Control": "no-store",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "no-referrer",
+  "Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob:; worker-src 'self' blob:; " +
+    "style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; font-src 'self' data:; " +
+    "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 };
 
 function json(response, status, body) {
@@ -87,7 +97,7 @@ async function readJson(request) {
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
-async function api(request, response, path) {
+async function api(request, response, { pathname: path, searchParams }) {
   const method = request.method;
   if (path === "/api/boards" && method === "GET") return json(response, 200, list.all(0));
   if (path === "/api/boards/trash" && method === "GET") return json(response, 200, list.all(1));
@@ -122,6 +132,23 @@ async function api(request, response, path) {
       if (error instanceof RangeError) return json(response, 413, { error: "O Board excede 50 MB." });
       if (error instanceof SyntaxError) return json(response, 400, { error: "Não foi possível concluir a operação." });
       throw error;
+    }
+    if (method === "DELETE" && searchParams.get("purge") === "1") {
+      // Exclusão definitiva: somente para quadros que já estão na lixeira.
+      const id = match[1];
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        if (!db.prepare("SELECT 1 FROM catalog WHERE id=? AND trashed=1").get(id)) {
+          db.exec("ROLLBACK");
+          return json(response, 404, { error: "O quadro não está na lixeira." });
+        }
+        for (const table of ["snapshots", "catalog", "boards"]) db.prepare(`DELETE FROM ${table} WHERE id=?`).run(id);
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+      return json(response, 200, {});
     }
     if (method === "DELETE" || method === "PATCH") {
       const id = match[1];
@@ -174,13 +201,17 @@ async function api(request, response, path) {
   return json(response, 404, {});
 }
 
+// Com TRUST_PROXY=1 o proxy reverso informa o cliente original; sem ele o cabeçalho é ignorado.
+const forwarded = (request, name) => trustProxy && String(request.headers[name] ?? "").split(",")[0].trim();
+
 // Janela curta, sem registrar identificadores de conta ou cabeçalhos.
 const failures = new Map();
 const server = createServer(async (request, response) => {
-  response.setHeader("Cache-Control", "no-store");
-  response.setHeader("X-Content-Type-Options", "nosniff");
-  response.setHeader("Content-Security-Policy", "frame-ancestors 'none'");
-  const peer = request.socket.remoteAddress;
+  for (const [name, value] of Object.entries(securityHeaders)) response.setHeader(name, value);
+  if (forwarded(request, "x-forwarded-proto") === "https") {
+    response.setHeader("Strict-Transport-Security", "max-age=31536000");
+  }
+  const peer = forwarded(request, "x-forwarded-for") || request.socket.remoteAddress;
   const now = Date.now();
   const recent = failures.get(peer);
   if (recent && recent.until > now && recent.count >= 20) {
@@ -193,6 +224,7 @@ const server = createServer(async (request, response) => {
       record.count++;
       if (failures.size >= 4096) failures.delete(failures.keys().next().value);
       failures.set(peer, record);
+      if (record.count === 20) console.warn("Whiteboard: endereço " + peer + " bloqueado por excesso de tentativas.");
       console.warn("Whiteboard: autenticação recusada", new Date(now).toISOString());
     }
     response.writeHead(401, { "WWW-Authenticate": 'Basic realm="Whiteboard", charset="UTF-8"' });
@@ -200,8 +232,9 @@ const server = createServer(async (request, response) => {
   }
 
   try {
-    const path = new URL(request.url, "http://localhost").pathname;
-    if (path.startsWith("/api/")) return await api(request, response, path);
+    const url = new URL(request.url, "http://localhost");
+    const path = url.pathname;
+    if (path.startsWith("/api/")) return await api(request, response, url);
     if (request.method !== "GET") return response.writeHead(405).end();
     if (path === "/") return response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(index);
 
@@ -218,6 +251,11 @@ const server = createServer(async (request, response) => {
   }
 });
 
-server.listen(Number(PORT || 5173), HOST || "127.0.0.1", () => {
+const host = HOST || "127.0.0.1";
+if (!["127.0.0.1", "::1", "localhost"].includes(host)) {
+  console.warn("Whiteboard: o servidor aceita conexões externas. A autenticação Basic envia a senha sem " +
+    "criptografia em HTTP; publique-o somente atrás de um proxy com TLS (HTTPS).");
+}
+server.listen(Number(PORT || 5173), host, () => {
   console.log("Whiteboard disponível na porta " + server.address().port);
 });

@@ -1,44 +1,6 @@
 # Whiteboard
 
-## Área de trabalho
-
-Use **F** para entrar ou sair do modo foco, **Esc** para sair e **/** para buscar uma ferramenta pelo nome. No computador, a barra vertical fica à esquerda e as propriedades aparecem à direita. A alternância de tema muda também o fundo da lousa e da exportação PNG.
-
-Em **Novo quadro**, escolha o modelo em branco, Dev ou QA. O arquivo importado tem prioridade sobre o modelo. Projetos usam o formato **Projeto / Nome** no seletor. Para mudar um quadro de projeto, renomeie-o nesse formato.
-
-## Uso pessoal na Vercel
-
-Use o preset Vite, Node 24, `npm run build` e o diretório de saída `dist`. A publicação estática funciona sem configurar o servidor SQLite. O build gera o service worker com os arquivos da interface. Abra o site online, aguarde a instalação e reabra no mesmo endereço antes de testar offline. A opção de instalar o aplicativo depende do navegador.
-
-Os quadros ficam no IndexedDB do perfil e da origem do site. Um domínio de preview, outro navegador ou outro computador têm armazenamento separado. Use sempre o mesmo domínio de produção. Antes de trocar de endereço ou limpar dados do site, exporte seus desenhos.
-
-Em **Novo quadro → Gerenciar quadros e backups**, renomeie ou duplique o quadro ativo, recupere itens da lixeira e baixe uma cópia JSON dos quadros ativos. A restauração cria cópias com novos identificadores. O limite por arquivo importado é 50 MiB. Para importar apenas um quadro use o campo de arquivo de **Novo quadro**.
-
-Em navegadores compatíveis, escolha um arquivo dedicado para o backup automático. Ele é substituído após uma pausa nas edições, enquanto a página estiver aberta. Aguarde a confirmação antes de sair e reative ao abrir outra sessão. Guarde cópias datadas separadamente. Lixeira e preferências visuais ficam fora do backup.
-
-Use Ctrl+A para selecionar tudo, Ctrl+D para duplicar, Ctrl+G para agrupar e Ctrl+Shift+G para desagrupar. O botão direito abre opções de alinhamento e ordem de desenho. O zoom vai de 1% a 500%.
-
-Quadro branco digital local para criar retângulos, círculos, setas e anotações. A versão 0.1 usa React, TypeScript, Vite, React Konva e IndexedDB.
-
-## Recursos da branch de evolução
-
-- **Novo quadro → Biblioteca e lixeira** organiza, duplica e recupera quadros. Até cinco versões anteriores são guardadas no mesmo armazenamento, com intervalo mínimo de um minuto. Exporte também o JSON para manter uma cópia independente.
-- **Ações do quadro → Objetos e camadas** permite buscar, selecionar, ordenar, bloquear, agrupar, recortar imagens e girar elementos em passos de 90°. Use as setas para mover e Ctrl+D para duplicar.
-- **Tools** oferece modelos, régua em unidades do quadro, alinhamento, minimapa, laser, temporizador e PDF. Salve áreas como páginas no navegador atual. O JSON e a sincronização do servidor guardam os desenhos, sem a lista de áreas. Na apresentação, navegue pelas setas e saia com Esc. O PDF contém imagens rasterizadas.
-- Importação limitada a 50 MiB e 50 mil elementos. O servidor exige revisão na exclusão. Para publicação, configure HTTPS e controle por IP no proxy. O limite interno de 20 recusas por minuto usa o endereço da conexão direta, que pode ser compartilhado pelo proxy.
-
-## Edição e apresentação
-
-- Abra **Ações do quadro → Ajuda e personalização** para ver demonstrações e escolher ferramentas visíveis. As ferramentas ocultas continuam disponíveis pela busca e pelos atalhos.
-- Use a pinça para ampliar ou reduzir. Com uma caneta digital, ative o modo exclusivo para reduzir marcas da palma da mão. O lápis oferece reconhecimento de formas e a borracha permite apagar parte do traço ou o traço inteiro.
-- Na seleção, use a alça de rotação ou segure Shift ao redimensionar para manter a proporção. Há opções de tracejado, pontas de seta e cores favoritas. Ctrl+Z desfaz e Ctrl+Y ou Ctrl+Shift+Z refaz.
-- Clique na nota para digitar. A altura acompanha o texto. Ajuste largura, cor do papel e fonte ou transforme a nota em lista de tarefas. Em telas pequenas, abra **Opções da nota** para duplicar ou personalizar.
-- Em **Tools**, experimente o laser com rastro, a cortina, o holofote, o temporizador com som opcional, a calculadora, a régua e o transferidor. Use as miniaturas para navegar entre páginas.
-- Em **Ações do quadro → Importar PDF**, cada página vira uma imagem bloqueada para anotar por cima. A conversão descarta o texto selecionável e os links. O arquivo de entrada e o quadro convertido precisam caber nos limites de importação. Desfaça a importação em uma etapa. Em **Tools**, exporte o quadro completo ou as páginas.
-
-### Recuperação local
-
-O rascunho de texto pertence à sessão da aba e pode ser recuperado após recarregar. Salve antes de fechar a aba. O histórico local de versões mostra prévias simplificadas. Ao ativar o backup automático em navegador compatível, confira o horário da última cópia e os avisos de espaço. As cópias locais podem ser perdidas se os dados do navegador forem apagados.
+Quadro branco digital para aulas e reuniões: formas, setas conectáveis, lápis, marca-texto, textos formatados, notas adesivas, imagens e PDFs. Feito com React, TypeScript, Vite e React Konva. Funciona no navegador (IndexedDB, inclusive offline) ou com um servidor próprio (SQLite) para acessar os quadros de outros computadores.
 
 ## Executar
 
@@ -49,32 +11,61 @@ npm ci
 npm run dev
 ```
 
-Abra http://127.0.0.1:5173. Use o mesmo endereço, porta e perfil do navegador para recuperar o quadro salvo.
+Abra http://127.0.0.1:5173. Use sempre o mesmo endereço, porta e perfil do navegador: os quadros locais pertencem a essa origem.
 
 ## Usar o quadro
 
 | Ferramenta | Atalho | Como usar |
 | --- | --- | --- |
-| Selecionar | Alt + V | Clique em um elemento ou arraste-o para mover. |
-| Retângulo | Alt + S | Arraste entre dois cantos para definir largura e altura. |
+| Selecionar | Alt + V | Clique em um elemento ou arraste-o para mover. Arraste em área vazia para selecionar vários. |
+| Retângulo | Alt + S | Arraste entre dois cantos. |
 | Círculo | Alt + C | Clique no centro e arraste para definir o raio. |
-| Seta | Alt + A | Arraste da origem até a ponta. |
-| Texto | Alt + T | Clique onde quer escrever e digite. Enter ou um clique fora confirma. Shift + Enter quebra a linha e Esc cancela. |
-| Nota adesiva | Alt + N | Clique para inserir e digite. Em Selecionar, clique em qualquer parte da nota para editar ou arraste para movê-la. A altura acompanha o texto. |
+| Seta | Alt + A | Arraste da origem até a ponta. Solte perto de uma forma para conectá-la. |
+| Texto | Alt + T | Clique e digite. Enter ou um clique fora confirma, Shift + Enter quebra a linha e Esc cancela. |
+| Nota adesiva | Alt + N | Clique para inserir e digite. Em Selecionar, um clique na nota edita e arrastar move. |
 
-Para formatar um elemento já desenhado, use **Selecionar** e clique nele. A barra mantém os controles visíveis e habilita os que se aplicam ao elemento selecionado. Retângulos e círculos têm cores separadas para contorno e preenchimento, e textos têm cor, fonte e tamanho. Ao escolher uma ferramenta de desenho, os ajustes valem para os próximos elementos.
+A lista completa fica em **Ações do quadro → Ajuda e personalização**, onde também é possível ocultar ferramentas. Pressione **/** para buscar uma ferramenta pelo nome.
 
-Gire a roda do mouse sobre o quadro para cima para ampliar ou para baixo para reduzir. O zoom mantém o ponto sob o cursor. Segure **Ctrl** e arraste com o botão esquerdo do mouse para mover a visualização do Board.
+**Navegação e zoom**
 
-Pressione **Delete** para apagar o elemento selecionado ou ative **Borracha** e clique no que deseja apagar. Os botões **−** e **+** ajustam o zoom. Clique na porcentagem para voltar a 100%.
+- Gire a roda do mouse sobre o quadro para ampliar ou reduzir: o ponto sob o cursor fica fixo e, no trackpad, o zoom é contínuo.
+- Os botões **−** e **+** e os atalhos **Ctrl + =** / **Ctrl + −** mudam o zoom em passos de 25% mantendo o centro da tela. Clique na porcentagem para voltar a 100%. O zoom vai de 1% a 500%.
+- Para mover a visualização, use a ferramenta **Mão** ou segure **Ctrl** e arraste. Em telas sensíveis ao toque, use a pinça.
+- Zoom, posição, fundo e grade ficam salvos para cada quadro neste navegador.
 
-Use **Inserir imagem** para abrir um arquivo PNG, JPEG ou WebP de até 5 MB. Selecione a imagem e arraste a alça no canto para redimensionar. Para curvar uma seta, selecione-o e arraste seu ponto de controle.
+**Seleção e edição**
 
-No modo local, o Whiteboard salva automaticamente no navegador. Use **Novo Board** para criar ou importar um Board e **Meus Boards** para alternar entre eles. O desenho salvo antes dessa atualização aparece como **Board principal**. Use **Exportar Board** para baixar um arquivo editável com as formas, os textos e as imagens. Limpar os dados do site remove os Boards locais.
+- **Delete** apaga a seleção. As setas movem os elementos selecionados (Shift move 10 px); uma sequência de setas é desfeita de uma vez. Com o foco em um botão, as setas continuam servindo para navegar.
+- **Ctrl + A** seleciona tudo, **Ctrl + D** duplica, **Ctrl + G** agrupa e **Ctrl + Shift + G** desagrupa. **Ctrl + C** e **Ctrl + V** copiam e colam elementos.
+- **Ctrl + Z** desfaz e **Ctrl + Y** ou **Ctrl + Shift + Z** refaz.
+- O botão direito abre as opções de alinhamento e ordem. A alça de rotação gira o elemento, e Shift ao redimensionar mantém a proporção.
+- Textos têm cor, fonte, tamanho, negrito e formatação por trecho (cor e marca-texto). Notas podem virar lista de tarefas.
+- **Inserir imagem** aceita PNG, JPEG ou WebP de até 5 MB. Em **Objetos e camadas** é possível recortar imagens, bloquear e ordenar elementos.
+- **F** liga o modo foco e **Esc** sai dele. O botão de tema alterna o fundo claro e escuro, que também vale para a exportação PNG.
 
-## Acessar os Boards em outros computadores
+**Tools e apresentação**
 
-O modo servidor usa uma conta pessoal configurada pelo administrador e salva os Boards automaticamente em um banco SQLite. Com Node.js 24 ou superior, execute na raiz do projeto:
+O botão **Tools** reúne modelos (mapa mental, fluxograma, plano de aula, régua, transferidor), alinhamento (livre, grade ou guias), minimapa, laser, cortina, holofote, temporizador, calculadora e medidas. Salve áreas visíveis como **Páginas** para apresentar e navegar pelas setas. As páginas ficam neste navegador e não entram no JSON nem no servidor.
+
+**PDF**
+
+- **Ações do quadro → Importar PDF** transforma cada página em uma imagem bloqueada para anotar por cima. Texto selecionável e links são descartados. A importação é desfeita em uma etapa.
+- Em **Tools**, exporte o quadro inteiro ou as páginas salvas em PDF (imagens rasterizadas).
+
+## Quadros, versões e backups
+
+- Use **Novo quadro** para criar um quadro em branco, a partir de um modelo (Dev ou QA) ou importando um arquivo JSON. O arquivo importado tem prioridade sobre o modelo. Nomes no formato **Projeto / Nome** agrupam os quadros por projeto.
+- Em **Meus quadros**, alterne entre os quadros. Em **Novo quadro → Biblioteca e lixeira**, renomeie, duplique, recupere da lixeira ou exclua definitivamente.
+- Até cinco versões anteriores de cada quadro são guardadas, com intervalo mínimo de um minuto.
+- **Ações do quadro → Exportar** baixa o quadro em JSON (editável) ou PNG. **Baixar todos os quadros ativos** gera um único arquivo; quadros que não podem ser restaurados são ignorados e listados pelo nome.
+- Em navegadores com suporte (Chrome e Edge), escolha um arquivo para o **backup automático**: ele é atualizado após uma pausa nas edições enquanto a página estiver aberta. O navegador também guarda até três cópias internas, no máximo uma a cada 10 minutos.
+- O texto em edição é recuperado se a aba for recarregada.
+
+Os dados locais ficam no IndexedDB. O app pede ao navegador armazenamento persistente, mas o Safari e a limpeza de dados do site ainda podem apagá-los: exporte cópias com frequência, principalmente no iPad e no iPhone.
+
+## Modo servidor (acesso de outros computadores)
+
+O servidor serve o build e salva os quadros em SQLite, protegido por usuário e senha (autenticação Basic).
 
 ```powershell
 npm ci
@@ -84,22 +75,34 @@ $env:WHITEBOARD_PASSWORD = Read-Host 'Defina uma senha forte' -MaskInput
 npm start
 ```
 
-Abra http://127.0.0.1:5173 para testar no servidor. Para acessar de outros computadores, mantenha uma única instância em um servidor acessível por eles, publique pelo mesmo endereço HTTPS com um proxy reverso e entre com as mesmas credenciais no navegador. O processo escuta em 127.0.0.1 por padrão. Configure `HOST` e `PORT` conforme a rede do proxy. Use um caminho persistente em `WHITEBOARD_DB` (padrão `whiteboard.sqlite`) e faça backup desse banco.
+Abra http://127.0.0.1:5173. Variáveis disponíveis:
 
-Crie um Board com **Novo Board** e abra qualquer Board salvo em **Meus Boards**. Para levar o desenho já existente ao servidor, abra o aplicativo no mesmo endereço e perfil em que desenhou, clique em **Exportar Board** e selecione o arquivo ao criar um Board no servidor.
+| Variável | Padrão | Uso |
+| --- | --- | --- |
+| `HOST` | `127.0.0.1` | Endereço de escuta. Fora do loopback o servidor avisa que a senha trafega sem criptografia. |
+| `PORT` | `5173` | Porta. É a mesma do `npm run dev`: não rode os dois ao mesmo tempo. |
+| `WHITEBOARD_DB` | `whiteboard.sqlite` | Caminho do banco. Use um local persistente e faça backup dele. |
+| `TRUST_PROXY` | desligado | Com `1`, usa `X-Forwarded-For` para limitar tentativas de login por cliente e envia HSTS quando o proxy informa HTTPS. Ative somente atrás de um proxy reverso confiável. |
 
-Espere aparecer **Salvo no servidor** antes de fechar a página ou continuar em outro computador. Se duas abas alterarem o mesmo Board, a versão mais recente no servidor é preservada. A aba que receber o aviso pode exportar suas alterações e importar o arquivo em um novo Board.
+Para acesso externo, mantenha uma única instância e publique-a atrás de um proxy reverso com **HTTPS**. Após 20 senhas erradas em um minuto, o endereço é bloqueado temporariamente.
 
-Para excluir um Board, selecione-o em **Meus Boards**, clique em **Excluir Board** e confira o nome antes de confirmar.
+Para levar um quadro local ao servidor, exporte o JSON no navegador onde ele foi criado e selecione o arquivo em **Novo quadro** no servidor. Espere aparecer **Salvo no servidor** antes de fechar a página. Se duas abas alterarem o mesmo quadro, a versão mais recente no servidor é preservada e a outra aba é avisada.
+
+## Publicar na Vercel
+
+Use o preset Vite, Node 24, `npm run build` e o diretório de saída `dist`. A publicação é estática (modo local, sem o servidor SQLite) e já inclui cabeçalhos de segurança e cache dos arquivos em `vercel.json`. O build gera um service worker: abra o site online, aguarde a instalação e reabra no mesmo endereço antes de usar offline.
+
+Cada domínio tem armazenamento separado. Use sempre o mesmo domínio de produção e exporte os quadros antes de trocar de endereço.
 
 ## Verificar
 
 ```sh
 npm run lint
+npm run typecheck
 npm test
 npm run build
 npx playwright install chromium
 npm run test:e2e
 ```
 
-Os testes unitários cobrem geometria, validação e persistência. O teste de navegador cobre desenho, movimento e recuperação após recarregar. O GitHub Actions executa as verificações em pushes e pull requests.
+Os testes unitários cobrem geometria, validação, histórico, biblioteca, backups e a API do servidor. Os testes de navegador cobrem desenho, edição, seleção, zoom, notas, PDF e recuperação após recarregar. O GitHub Actions executa todas as verificações em pushes e pull requests.

@@ -5,6 +5,10 @@ import { Editor } from "../Editor";
 import { BoardManager, useLibraryBackup } from "./BoardManager";
 import { localLibrary, readBackup, serverLibrary, type BoardSummary } from "../utils/boardLibrary";
 
+// Versões antigas chamavam o quadro local padrão de "Board principal".
+const legacyName = (items: BoardSummary[]) => items.map((item) =>
+  item.id === "default" && item.name === "Board principal" ? { ...item, name: "Quadro principal" } : item);
+
 export default function BoardLibrary({ server }: { server: boolean }) {
   const library = server ? serverLibrary : localLibrary;
   const auto = useLibraryBackup(!server);
@@ -24,9 +28,7 @@ export default function BoardLibrary({ server }: { server: boolean }) {
     let active = true;
     library.list().then((items) => {
       if (!active) return;
-      setBoards(items.map((item) => !server && item.id === "default" && item.name === "Board principal"
-        ? { ...item, name: "Quadro principal" }
-        : item));
+      setBoards(server ? items : legacyName(items));
       setActiveId(items[0]?.id ?? "");
     }).catch(() => {
       if (active) setLoadError(true);
@@ -90,8 +92,7 @@ export default function BoardLibrary({ server }: { server: boolean }) {
 
   async function refresh() {
     const items = await localLibrary.list();
-    setBoards(items.map((item) => item.id === "default" && item.name === "Board principal"
-      ? { ...item, name: "Quadro principal" } : item));
+    setBoards(legacyName(items));
     setActiveId((id) => items.some((item) => item.id === id) ? id : items[0]?.id ?? "");
     setCreated(undefined);
   }
@@ -134,7 +135,7 @@ export default function BoardLibrary({ server }: { server: boolean }) {
             <datalist id="projects">{[...projects.keys()].filter(Boolean).map(name => <option key={name} value={name} />)}</datalist>
             <Catalog library={library} locked={locked || creating || deleting}
               onRefresh={(items, id) => {
-                setBoards(items.map(item => !server && item.id === 'default' && item.name === 'Board principal' ? { ...item, name: 'Quadro principal' } : item));
+                setBoards(server ? items : legacyName(items));
                 setCreated(undefined);
                 setActiveId(current => id ?? (items.some(item => item.id === current) ? current : items[0]?.id ?? ""));
               }} />

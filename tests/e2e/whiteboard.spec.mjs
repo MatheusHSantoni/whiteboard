@@ -419,11 +419,13 @@ test("salva automaticamente desenhos e edições e recupera após recarregar", a
     return textColor && highlight;
   })).toBe(true);
   await page.keyboard.press("Delete");
-  await page.getByRole("button", { name: "Aumentar zoom" }).click();
-  await expect(page.getByRole("button", { name: "125%" })).toBeVisible();
   await page.getByRole("button", { name: "Borracha" }).click();
-  await canvas.click({ position: { x: 135, y: 113 } });
-  await page.getByRole("button", { name: "Diminuir zoom" }).click();
+  // A roda do mouse amplia mantendo fixo o ponto sob o cursor, então a borracha atua no mesmo lugar com zoom.
+  await canvas.hover({ position: { x: 108, y: 90 } });
+  await page.mouse.wheel(0, -100);
+  await expect(page.getByRole("button", { name: "125%" })).toBeVisible();
+  await canvas.click({ position: { x: 108, y: 90 } });
+  await page.mouse.wheel(0, 100);
   await expect(page.getByRole("button", { name: "100%" })).toBeVisible();
   await expect(page.getByRole("status")).toHaveText("Salvo neste navegador");
   await expect.poll(() => page.evaluate(savedShapes)).toEqual([

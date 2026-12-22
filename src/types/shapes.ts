@@ -107,12 +107,14 @@ export function createDrawing(
   type: DrawingTool,
   start: Point,
   end: Point,
+  /** Tamanho mínimo em unidades do quadro; o editor converte 5 px de tela conforme o zoom. */
+  minSize = 5,
 ): Shape | null {
   const dx = end.x - start.x;
   const dy = end.y - start.y;
   const width = Math.abs(dx);
   const height = Math.abs(dy);
-  if (Math.max(width, height) < 5) return null;
+  if (Math.max(width, height) < minSize) return null;
 
   if (type === "arrow" || type === "line") return { id, type, ...start, dx, dy };
   if (type === "circle") return { id, type, ...start, radius: Math.hypot(dx, dy) };

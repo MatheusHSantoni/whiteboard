@@ -52,8 +52,8 @@ export default function BoardShape({
   const [textHeight, setTextHeight] = useState(0);
   const shape = savedShape.type === "text" && dragText ? { ...savedShape, ...dragText } :
     dragSize ? resizeShape(savedShape, dragSize) : savedShape;
-  const stroke = shape.color ?? DEFAULT_DRAWING_COLOR;
-  const selectionColor = dark ? "#b9aaff" : "#5b38db";
+  const stroke = shape.color ?? (dark ? "#dae5f5" : DEFAULT_DRAWING_COLOR);
+  const selectionColor = dark ? "#b9aaff" : "#2563eb";
 
   useLayoutEffect(() => {
     if (showHandles && textNode.current) setTextHeight(textNode.current.height());
@@ -155,7 +155,7 @@ export default function BoardShape({
           y={0}
           radius={6 / scale}
           hitStrokeWidth={12 / scale}
-          fill="#5b38db"
+          fill="#2563eb"
           stroke="#fff"
           strokeWidth={2 / scale}
           draggable
@@ -174,7 +174,7 @@ export default function BoardShape({
           {...resizePoint}
           radius={6 / scale}
           hitStrokeWidth={12 / scale}
-          fill="#5b38db"
+          fill="#2563eb"
           stroke="#fff"
           strokeWidth={2 / scale}
           draggable

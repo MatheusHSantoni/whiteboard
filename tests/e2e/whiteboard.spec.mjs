@@ -139,9 +139,9 @@ test("mantém a lousa ampla e abre as opções do quadro pelo menu", async ({ pa
   const styleBox = await styles.boundingBox();
   const drawingBox = await tools.locator(".drawing-tools").boundingBox();
   expect(drawingBox.x + drawingBox.width).toBeLessThan(styleBox.x);
-  expect(styleBox.x + styleBox.width).toBeLessThanOrEqual(canvasBox.width);
-  expect(toolsBox.x + toolsBox.width / 2).toBeCloseTo(canvasBox.width / 2, 0);
-  expect(canvasBox).toEqual({ x: 0, y: 0, ...page.viewportSize() });
+  expect(styleBox.x + styleBox.width).toBeLessThanOrEqual(canvasBox.x + canvasBox.width);
+  expect(toolsBox.x + toolsBox.width).toBeLessThanOrEqual(canvasBox.x);
+  expect(canvasBox.height).toBeGreaterThan(page.viewportSize().height * 0.8);
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.keyboard.press("Alt+v");
@@ -178,38 +178,22 @@ test("mantém a lousa ampla e abre as opções do quadro pelo menu", async ({ pa
   await expect(canvas).toHaveCSS("background-image", /radial-gradient/);
 });
 
-test("desliza a barra apenas na faixa superior, sem ultrapassar a página", async ({ page }) => {
+test("modo foco e busca de ferramentas", async ({ page }) => {
   await page.goto("/");
+  await expect(page.getByRole("status")).toHaveText("Salvo neste navegador");
   const dock = page.locator(".tool-dock");
-  const grip = page.getByRole("button", { name: "Mover barra de ferramentas" });
-  const track = await page.locator(".tool-dock-track").boundingBox();
-  await page.keyboard.press("Alt+s");
-  const initial = await dock.boundingBox();
-  const styles = page.getByRole("group", { name: "Estilo do elemento" });
-  const initialStyle = await styles.boundingBox();
-  const canvas = page.getByRole("region", { name: "Área de desenho" });
-  const dropY = (await canvas.boundingBox()).y + 120;
-
-  for (const fraction of [0.5, 1, 0]) {
-    const handle = await grip.boundingBox();
-    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
-    await page.mouse.down();
-    const dropX = fraction === 1 ? track.x + track.width - 1 : track.x + track.width * fraction;
-    await page.mouse.move(dropX, dropY, { steps: 5 });
-    await page.mouse.up();
-
-    const position = await dock.boundingBox();
-    expect(await styles.boundingBox()).toEqual(initialStyle);
-    expect(position.y).toBe(initial.y);
-    expect(position.x).toBeGreaterThanOrEqual(track.x - 1);
-    expect(position.x + position.width).toBeLessThanOrEqual(track.x + track.width + 1);
-    if (fraction === 1) expect(position.x + position.width).toBeCloseTo(track.x + track.width, 0);
-    if (fraction === 0) expect(position.x).toBeCloseTo(track.x, 0);
-    if (fraction === 0.5) expect(position.x).toBeGreaterThan(initial.x);
-  }
-  await grip.press("ArrowRight");
-  expect((await dock.boundingBox()).x).toBeGreaterThan(track.x);
-  expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth)).toBe(1280);
+  await page.keyboard.press("f");
+  await expect(dock).toBeHidden();
+  await expect(page.locator(".quadro")).toHaveCSS("width", page.viewportSize().width + "px");
+  await page.keyboard.press("/");
+  const field = page.getByRole("textbox", { name: "Buscar ferramenta" });
+  await field.fill("lapis");
+  await field.press("Enter");
+  await expect(page.locator(".quadro--pencil")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dock).toBeVisible();
+  await page.getByRole("button", { name: "Tema escuro" }).click();
+  await expect(page.locator(".board-editor")).toHaveAttribute("data-night", "true");
 });
 
 test("salva automaticamente desenhos e edições e recupera após recarregar", async ({ page }) => {

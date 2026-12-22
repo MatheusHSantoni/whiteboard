@@ -1,7 +1,7 @@
 export type Point = { x: number; y: number };
 export type DrawingTool = "rectangle" | "circle" | "arrow" | "line";
 export type FreehandTool = "pencil" | "marker";
-export type Tool = "select" | "hand" | "erase" | "text" | DrawingTool | FreehandTool;
+export type Tool = "select" | "hand" | "erase" | "text" | "diamond" | "sticky" | DrawingTool | FreehandTool;
 
 export const MAX_STROKE_POINTS = 8192;
 export const MAX_STROKE_WIDTH = 64;
@@ -37,7 +37,7 @@ export type ElementStyle = {
 
 export type TextMark = { index: number; color?: string; highlight?: string; bold?: boolean };
 
-type PositionedShape = Point & ElementStyle & { id: string };
+type PositionedShape = Point & ElementStyle & { id: string; groupId?: string; locked?: boolean };
 
 export type Connector = PositionedShape & {
   type: "arrow" | "line";
@@ -50,7 +50,7 @@ export type Connector = PositionedShape & {
 
 export type Shape = Connector | (PositionedShape & (
   | { type: "square"; size: number }
-  | { type: "rectangle"; width: number; height: number }
+  | { type: "rectangle"; width: number; height: number; diamond?: boolean }
   | { type: "circle"; radius: number }
   | { type: "image"; src: string; width: number; height: number }
   | { type: "text"; text: string; marks?: TextMark[]; width?: number }
@@ -154,6 +154,10 @@ export function isShape(value: unknown): value is Shape {
   if (shape.font !== undefined &&
       (typeof shape.font !== "string" || !Object.hasOwn(FONTS, shape.font))) return false;
   if (shape.bold !== undefined && typeof shape.bold !== "boolean") return false;
+  if (shape.locked !== undefined && typeof shape.locked !== "boolean") return false;
+  if (shape.groupId !== undefined && (typeof shape.groupId !== "string" ||
+      !shape.groupId.trim() || shape.groupId.length > 256)) return false;
+  if (shape.diamond !== undefined && (shape.type !== "rectangle" || typeof shape.diamond !== "boolean")) return false;
   if (shape.fontSize !== undefined &&
       (typeof shape.fontSize !== "number" || !Number.isInteger(shape.fontSize) ||
         shape.fontSize < MIN_FONT_SIZE || shape.fontSize > MAX_FONT_SIZE)) return false;
@@ -230,4 +234,56 @@ export function isShapeList(value: unknown): value is Shape[] {
     ids.add(shape.id);
   }
   return true;
+}
+
+// Keep stored boards readable even when newer import limits are stricter.
+const MAX_COORDINATE = 10_000_000;
+export const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
+
+export function hasImageSignature(src: string) {
+  const comma = src.indexOf(",");
+  const encoded = src.slice(comma + 1);
+  const bytes = encoded.length / 4 * 3 - (encoded.endsWith("==") ? 2 : encoded.endsWith("=") ? 1 : 0);
+  if (encoded.length % 4 || bytes < 12 || bytes > MAX_IMAGE_BYTES) return false;
+  let header: string;
+  try {
+    header = atob(encoded.slice(0, 16));
+  } catch {
+    return false;
+  }
+  switch (src.slice(0, comma)) {
+    case "data:image/png;base64": return header.startsWith("\x89PNG\r\n\x1a\n");
+    case "data:image/jpeg;base64": return header.startsWith("\xff\xd8\xff");
+    case "data:image/webp;base64": return header.startsWith("RIFF") && header.endsWith("WEBP");
+    default: return false;
+  }
+}
+
+export function isImportableBoard(value: unknown): value is Shape[] {
+  if (!Array.isArray(value) || value.length > 50_000 || !isShapeList(value)) return false;
+  const targets = new Map(value.map((shape) => [shape.id, shape.type]));
+  const bounded = (n: number) => Math.abs(n) <= MAX_COORDINATE;
+  const validTarget = (id?: string) => {
+    if (id === undefined) return true;
+    const type = targets.get(id);
+    return type !== undefined && type !== "line" && type !== "arrow";
+  };
+  return value.every((shape) => {
+    if (shape.id.length > 256 || !bounded(shape.x) || !bounded(shape.y)) return false;
+    switch (shape.type) {
+      case "rectangle": return bounded(shape.width) && bounded(shape.height);
+      case "circle": return bounded(shape.radius);
+      case "square": return bounded(shape.size);
+      case "line":
+      case "arrow":
+        return bounded(shape.dx) && bounded(shape.dy) &&
+          (!shape.bend || (bounded(shape.bend.x) && bounded(shape.bend.y))) &&
+          validTarget(shape.startTarget) && validTarget(shape.endTarget);
+      case "marker":
+        return (!shape.textTarget || targets.get(shape.textTarget) === "text") && shape.points.every(bounded);
+      case "pencil": return shape.points.every(bounded);
+      case "image": return hasImageSignature(shape.src);
+      case "text": return true;
+    }
+  });
 }

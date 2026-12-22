@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import pencilIcon from "../../assets/pencil.svg";
 import markerIcon from "../../assets/marker.svg";
+import "./canvasTools.css";
 import {
   DEFAULT_DRAWING_COLOR, DEFAULT_FILL, DEFAULT_FONT_SIZE, FONTS, FONT_SIZES,
   IMAGE_TYPES, MAX_STROKE_WIDTH, type ElementStyle, type FreehandTool, type Shape, type Tool,
@@ -10,6 +11,7 @@ const tools = [
   { id: "select", label: "Selecionar", key: "V" },
   { id: "hand", label: "Mão", key: "H" },
   { id: "rectangle", label: "Retângulo", key: "S" },
+  { id: "diamond", label: "Losango", key: "D" },
   { id: "circle", label: "Círculo", key: "C" },
   { id: "arrow", label: "Seta", key: "A" },
   { id: "line", label: "Linha", key: "L" },
@@ -17,16 +19,19 @@ const tools = [
   { id: "marker", label: "Marca-texto", key: "M" },
   { id: "erase", label: "Borracha", key: "B" },
   { id: "text", label: "Texto", key: "T" },
+  { id: "sticky", label: "Nota adesiva", key: "N" },
 ] as const;
 
 const toolIconPaths = {
   select: "m5 3 14 9-7 1.5L9 20 5 3Z",
   hand: "M7 13V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-12.5 4L2 12a1.7 1.7 0 0 1 2.7-2L7 13Z",
   rectangle: "M3 6h18v12H3z",
+  diamond: "M12 2 22 12 12 22 2 12Z",
   circle: "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z",
   arrow: "M4 19 20 5m-8 0h8v8",
   line: "M4 20 20 4",
   text: "M5 6V4h14v2M12 4v16m-4 0h8",
+  sticky: "M3 3h18v11l-7 7H3zM14 21v-7h7M7 8h10M7 12h4",
   erase: "m3.5 13.5 9.7-9.7a2 2 0 0 1 2.8 0l4.2 4.2a2 2 0 0 1 0 2.8L11 20H8l-4.5-3.7a2 2 0 0 1 0-2.8ZM8 9l8 8m-5 3h10",
 };
 
@@ -54,10 +59,6 @@ function ToolIcon({ tool }: { tool: Tool }) {
   );
 }
 
-function clampDockPosition(position: number) {
-  return Math.max(0, Math.min(100, position));
-}
-
 type ToolbarProps = {
   activeTool: Tool;
   strokeWidth?: number;
@@ -78,15 +79,19 @@ type ToolbarProps = {
 export default function Toolbar({
   activeTool, strokeWidth, onToolChange, disabled, style, mixedColors, styleType, onStyleChange, onStrokeWidthChange, onDelete, onUndo, onRedo, onImportImage, importing,
 }: ToolbarProps) {
-  const dockTrack = useRef<HTMLDivElement>(null);
-  const dock = useRef<HTMLDivElement>(null);
-  const dragStart = useRef<{ x: number; position: number } | null>(null);
-  const [dockPosition, setDockPosition] = useState(50);
+  const palette = useRef<HTMLDialogElement>(null);
+  const [query, setQuery] = useState("");
+  const matches = tools.filter(tool => tool.label.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(query.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")));
+  function openPalette() {
+    setQuery("");
+    palette.current?.showModal();
+    palette.current?.querySelector("input")?.focus();
+  }
   const imageInput = useRef<HTMLInputElement>(null);
   const extraTools = tools.filter(({ id }) => !["select", "hand", "pencil", "text"].includes(id));
   const activeExtra = extraTools.find(({ id }) => id === activeTool);
 
-  const hasFill = styleType === "square" || styleType === "rectangle" || styleType === "circle";
+  const hasFill = styleType === "square" || styleType === "rectangle" || styleType === "diamond" || styleType === "circle";
 
   useEffect(() => {
     function handleShortcut(event: KeyboardEvent) {
@@ -117,6 +122,11 @@ export default function Toolbar({
         onStrokeWidthChange(activeTool, strokeWidth + (event.key === "+" ? step : -step));
         return;
       }
+      if (event.key === "/" && !event.altKey && !event.repeat && !event.isComposing) {
+        event.preventDefault();
+        openPalette();
+        return;
+      }
       if (event.shiftKey || event.repeat) return;
 
       if (event.key === "Delete" && !event.altKey && onDelete) {
@@ -138,46 +148,22 @@ export default function Toolbar({
 
   return (
     <nav className="toolbar" aria-label="Ferramentas do quadro">
-      <div className="tool-dock-track" ref={dockTrack}>
-        <div
-          className="tool-dock"
-          ref={dock}
-          data-align={dockPosition > 50 ? "right" : "left"}
-          style={{ left: `${dockPosition}%`, translate: `${-dockPosition}%` }}
-        >
+      <dialog ref={palette} className="tool-search" aria-label="Buscar ferramenta">
+        <input aria-label="Buscar ferramenta" placeholder="Buscar ferramenta…" value={query}
+          onChange={event => setQuery(event.target.value)} onKeyDown={event => {
+            if (event.key === "Enter" && matches[0]) { onToolChange(matches[0].id); palette.current?.close(); }
+          }} />
+        {matches.map(tool => <button key={tool.id} onClick={() => { onToolChange(tool.id); palette.current?.close(); }}>
+          <ToolIcon tool={tool.id} />{tool.label}<kbd>Alt + {tool.key}</kbd>
+        </button>)}
+        {!matches.length && <p>Nenhuma ferramenta encontrada.</p>}
+        <form method="dialog"><button>Fechar</button></form>
+      </dialog>
+      <div className="tool-dock-track">
+        <div className="tool-dock">
           <div className="tool-dock-primary">
-            <button
-              type="button"
-              className="icon-tool-button dock-grip"
-              aria-label="Mover barra de ferramentas"
-              aria-keyshortcuts="ArrowLeft ArrowRight"
-              title="Arraste a barra pelos lados do cabeçalho"
-              onPointerDown={(event) => {
-                if (!event.isPrimary || event.button !== 0) return;
-                dragStart.current = { x: event.clientX, position: dockPosition };
-                event.currentTarget.setPointerCapture(event.pointerId);
-              }}
-              onPointerMove={(event) => {
-                const start = dragStart.current;
-                if (!start || !dockTrack.current || !dock.current ||
-                    !event.currentTarget.hasPointerCapture(event.pointerId)) return;
-                const travel = dockTrack.current.clientWidth - dock.current.offsetWidth;
-                if (travel <= 0) return;
-                setDockPosition(clampDockPosition(start.position + (event.clientX - start.x) * 100 / travel));
-              }}
-              onLostPointerCapture={() => { dragStart.current = null; }}
-              onKeyDown={(event) => {
-                if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-                event.preventDefault();
-                const step = event.key === "ArrowLeft" ? -10 : 10;
-                setDockPosition((current) => clampDockPosition(current + step));
-              }}
-            >
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
-                <circle cx="9" cy="6" r="1.2" /><circle cx="15" cy="6" r="1.2" />
-                <circle cx="9" cy="12" r="1.2" /><circle cx="15" cy="12" r="1.2" />
-                <circle cx="9" cy="18" r="1.2" /><circle cx="15" cy="18" r="1.2" />
-              </svg>
+            <button className="search-trigger" disabled={disabled} onClick={openPalette} title="Buscar ferramenta (/)" aria-label="Buscar ferramenta">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
             </button>
             <details className="shortcuts">
               <summary title="Atalhos">
@@ -189,7 +175,7 @@ export default function Toolbar({
                 </svg>
               </summary>
               <dl className="shortcut-list">
-                <div className="shortcut-category"><dt>Ferramentas</dt><dd /></div>
+                <div className="shortcut-category"><dt>Ferramentas</dt><dd /></div><div><dt>Buscar ferramenta</dt><dd>/</dd></div><div><dt>Modo foco</dt><dd>F</dd></div>
                 {tools.map(({ id, label, key }) => (
                   <div key={id}>
                     <dt>

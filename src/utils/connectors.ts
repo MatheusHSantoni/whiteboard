@@ -1,4 +1,4 @@
-import type { Connector, Point, Shape } from "../types/shapes";
+import { DEFAULT_FONT_SIZE, DEFAULT_TEXT_WIDTH, type Connector, type Point, type Shape } from "../types/shapes.ts";
 
 export type ConnectorEndpoint = "start" | "end";
 
@@ -33,6 +33,50 @@ export function updateShapeTargets(shape: Shape, replace: (id: string) => string
   const endTarget = shape.endTarget && replace(shape.endTarget);
   if (startTarget === shape.startTarget && endTarget === shape.endTarget) return shape;
   return { ...shape, startTarget, endTarget };
+}
+
+function attachmentSize(shape: Shape) {
+  if (shape.type === "circle") return { width: shape.radius, height: shape.radius };
+  if (shape.type === "square") return { width: shape.size, height: shape.size };
+  if (shape.type === "text") {
+    // A altura real depende das quebras de linha calculadas pelo Konva.
+    return { width: shape.width ?? DEFAULT_TEXT_WIDTH, height: shape.fontSize ?? DEFAULT_FONT_SIZE };
+  }
+  if ("width" in shape && "height" in shape) return { width: shape.width, height: shape.height };
+}
+
+export function resizeConnectedShape(shapes: Shape[], id: string, update: (shape: Shape) => Shape): Shape[] {
+  const before = shapes.find((shape) => shape.id === id);
+  if (!before) return shapes;
+  const after = update(before);
+  if (before === after) return shapes;
+  const oldSize = attachmentSize(before);
+  const newSize = attachmentSize(after);
+  if (!oldSize || !newSize || (oldSize.width === newSize.width && oldSize.height === newSize.height &&
+      before.x === after.x && before.y === after.y)) {
+    return shapes.map((shape) => shape === before ? after : shape);
+  }
+
+  // Conserva a posição proporcional e o pequeno deslocamento externo da borda.
+  const minimum = before.type === "circle" ? -1 : 0;
+  const anchor = (value: number) => Math.max(minimum, Math.min(1, value));
+  const adjust = (point: Point): Point => {
+    const x = point.x - before.x;
+    const y = point.y - before.y;
+    return {
+      x: after.x + x + anchor(x / oldSize.width) * (newSize.width - oldSize.width),
+      y: after.y + (before.type === "text" ? y * newSize.height / oldSize.height :
+        y + anchor(y / oldSize.height) * (newSize.height - oldSize.height)),
+    };
+  };
+
+  return shapes.map((shape) => {
+    if (shape === before) return after;
+    if (!isConnector(shape) || (shape.startTarget !== id && shape.endTarget !== id)) return shape;
+    const end = { x: shape.x + shape.dx, y: shape.y + shape.dy };
+    return setConnectorPoints(shape, shape.startTarget === id ? adjust(shape) : shape,
+      shape.endTarget === id ? adjust(end) : end);
+  });
 }
 
 export function moveConnectedShapes(shapes: Shape[], ids: string[], delta: Point): Shape[] {

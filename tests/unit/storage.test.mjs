@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import "fake-indexeddb/auto";
+import { listTrash, recoverBoard, renameLocalBoard, importBoards, snapshotBoards, revisionStorage } from "../../src/utils/storage.ts";
 import { createLocalBoard, deleteLocalBoard, listLocalBoards, loadBoard, saveBoard } from "../../src/utils/storage.ts";
 
 test("carrega um quadro vazio e persiste a versão mais recente", async () => {
@@ -51,4 +52,33 @@ test("lista o Board existente e salva cada novo Board separadamente", async () =
 
   await deleteLocalBoard(imported.id);
   assert.deepEqual(await listLocalBoards(), []);
+  await recoverBoard(main.id);
+  assert.deepEqual(await loadBoard(), [legacyShape]);
+  await renameLocalBoard(main.id, "Principal");
+  assert.deepEqual(await listLocalBoards(), [{ id: "default", name: "Principal" }]);
+  await recoverBoard(imported.id, true);
+  assert.deepEqual(await listTrash(), [blank]);
+  const copies = await snapshotBoards();
+  assert.deepEqual(copies, [{ name: "Principal", shapes: [legacyShape] }]);
+  const [copy] = await importBoards(copies);
+  assert.notEqual(copy.id, main.id);
+  assert.deepEqual(await loadBoard(copy.id), [legacyShape]);
+  await assert.rejects(importBoards([...copies, { name: "", shapes: [] }]));
+  assert.equal((await listLocalBoards()).length, 2);
+});
+
+test("bloqueia gravação de uma versão antiga inclusive após recuperar da lixeira", async () => {
+  const { id } = await createLocalBoard("Conflito", []);
+  const tab = () => revisionStorage(id, () => new Error("conflito"));
+  const a = tab();
+  const b = tab();
+  await Promise.all([a.load(), b.load()]);
+  const edited = [{ id: "s", type: "square", x: 10, y: 20, size: 40 }];
+  await a.save(edited);
+  await assert.rejects(b.save([]), /conflito/);
+  assert.deepEqual(await b.load(), edited);
+  await deleteLocalBoard(id);
+  await recoverBoard(id);
+  await assert.rejects(a.save([]), /conflito/);
+  assert.deepEqual(await loadBoard(id), edited);
 });

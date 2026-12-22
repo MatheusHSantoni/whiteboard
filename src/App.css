@@ -60,7 +60,7 @@ body { margin: 0; }
   appearance: none;
   width: 15px;
   height: 15px;
-  border: 2px solid #583ce0;
+  border: 2px solid #2563eb;
   border-radius: 50%;
   background: #fff;
 }
@@ -68,7 +68,7 @@ body { margin: 0; }
 .board-surface input::-moz-range-thumb {
   width: 11px;
   height: 11px;
-  border: 2px solid #583ce0;
+  border: 2px solid #2563eb;
   border-radius: 50%;
   background: #fff;
 }
@@ -114,7 +114,7 @@ p { margin: 0; }
 }
 
 .board-area { display: flex; }
-.board-area:focus-visible { outline: 2px solid #583ce0; outline-offset: -2px; }
+.board-area:focus-visible { outline: 2px solid #2563eb; outline-offset: -2px; }
 .toolbar { display: contents; }
 
 .board-editor > :is(.message, [role="status"]) {
@@ -210,8 +210,8 @@ p { margin: 0; }
 .board-editor .app-header > .board-library > details > form input { width: 100%; }
 .board-editor .app-header > .board-library > details > form button { justify-self: start; padding-inline: 14px; }
 .board-library form > button {
-  border-color: #583ce0;
-  background: #583ce0;
+  border-color: #2563eb;
+  background: #2563eb;
   color: white;
   padding: 8px 14px;
   border-radius: 8px;
@@ -261,7 +261,7 @@ p { margin: 0; }
   cursor: pointer;
 }
 
-.board-grid-toggle input { accent-color: #583ce0; }
+.board-grid-toggle input { accent-color: #2563eb; }
 .board-editor summary {
   display: flex;
   align-items: center;
@@ -278,8 +278,8 @@ p { margin: 0; }
 .board-library summary .menu-symbol { margin-inline-end: 4px; }
 .board-new-suffix { margin-inline-start: 0.25em; }
 .board-editor .app-header .board-library > details > summary {
-  color: #442db5;
-  background: #f1edff;
+  color: #1746ad;
+  background: #edf4ff;
   font-weight: 600;
 }
 .board-editor .app-header .board-library > details[open] > summary,
@@ -402,7 +402,7 @@ p { margin: 0; }
   min-width: 80px;
   min-height: 28px;
   margin: 0;
-  accent-color: #583ce0;
+  accent-color: #2563eb;
   cursor: pointer;
 }
 
@@ -439,7 +439,7 @@ button:disabled {
 }
 
 button:focus-visible {
-  outline: 2px solid #583ce0;
+  outline: 2px solid #2563eb;
   outline-offset: 2px;
 }
 
@@ -451,8 +451,8 @@ button:focus-visible {
 
 .toolbar button[aria-pressed="true"] {
   border-color: #b9a9ee;
-  color: #442db5;
-  background: #eee8fe;
+  color: #1746ad;
+  background: #e6efff;
 }
 
 .tool-icon {
@@ -512,7 +512,7 @@ button:focus-visible {
 }
 
 .compact-style:focus-within {
-  outline: 2px solid #583ce0;
+  outline: 2px solid #2563eb;
   outline-offset: 2px;
 }
 
@@ -654,7 +654,7 @@ button:focus-visible {
   border: 1px solid #d7cef9;
   border-radius: 8px;
   background: #f4f0ff;
-  color: #442db5;
+  color: #1746ad;
   font-size: 0.75rem;
   font-weight: 600;
 }
@@ -787,7 +787,7 @@ button:focus-visible {
 .tool-dock-primary > details[open] > summary { background: var(--editor-hover); }
 
 .board-editor :is(summary, input, select):focus-visible {
-  outline: 2px solid #583ce0;
+  outline: 2px solid #2563eb;
   outline-offset: 2px;
 }
 
@@ -795,7 +795,7 @@ button:focus-visible {
   .board-editor .app-header :is(summary, select:enabled, .board-action-list button:enabled):hover,
   .toolbar :is(button:enabled:not([aria-pressed="true"]), label:has(:enabled), summary):hover,
   .zoom-controls button:enabled:hover { background: var(--editor-hover); }
-  .board-library form > button:enabled:hover { background: #442db5; }
+  .board-library form > button:enabled:hover { background: #1746ad; }
 }
 
 @media (min-width: 1280px) {
@@ -929,8 +929,8 @@ button:focus-visible {
   }
 
   .more-tools:has(button[aria-pressed="true"]) > summary {
-    color: #442db5;
-    background: #eee8fe;
+    color: #1746ad;
+    background: #e6efff;
   }
 
   .tool-dock { width: min(100%, 350px); }

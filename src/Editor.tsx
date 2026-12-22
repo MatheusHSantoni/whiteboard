@@ -1,22 +1,25 @@
 import "./App.css";
+import "./studio.css";
+import { arrange, cloneSelection, selectionUnits } from "./utils/selection";
+import { SelectionMenu, type SelectionAction } from "./components/SelectionMenu";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import type { Layer } from "konva/lib/Layer";
 import { useBoardTab } from "./hooks/useBoardTab";
 import { downloadBoardPng } from "./utils/boardPng";
-import { isConnector, moveConnectedShapes, setConnectorPoints, updateShapeTargets, type ConnectorEndpoint } from "./utils/connectors";
+import { isConnector, moveConnectedShapes, resizeConnectedShape, setConnectorPoints, updateShapeTargets, type ConnectorEndpoint } from "./utils/connectors";
 import { downloadBackup, type BoardStorage } from "./utils/boardLibrary";
 import Whiteboard from "./components/Canvas/Whiteboard";
 import Toolbar from "./components/Toolbar/Toolbar";
 import { readBoardImage } from "./utils/boardImage";
 import { eraseStroke } from "./utils/eraseStroke";
 import { useWhiteboard } from "./hooks/useWhiteboard";
-import { DEFAULT_DRAWING_COLOR, isShapeList, MAX_STROKE_WIDTH, resizeShape, type FreehandTool, type ElementStyle, type Point, type Shape, type TextGeometry, type TextMark, type Tool } from "./types/shapes";
+import { DEFAULT_DRAWING_COLOR, isImportableBoard, isShapeList, MAX_STROKE_WIDTH, resizeShape, type FreehandTool, type ElementStyle, type Point, type Shape, type TextGeometry, type TextMark, type Tool } from "./types/shapes";
 
 const BOARD_CLIPBOARD_TYPE = "application/x-whiteboard-shapes+json";
 const PASTE_OFFSET = 20;
 
-const BOARD_SURFACES = [[255, 255, 255], [255, 253, 243], [18, 18, 18]] as const;
+const BOARD_SURFACES = [[255, 255, 255], [248, 250, 252], [18, 18, 18]] as const;
 
 function closeBoardActions(button: HTMLButtonElement) {
   const menu = button.closest("details");
@@ -39,16 +42,30 @@ function getBoardSurface(percent: number) {
   };
 }
 
-const MIN_ZOOM = 50;
-const MAX_ZOOM = 200;
+const MIN_ZOOM = 10;
+const MAX_ZOOM = 500;
 const ZOOM_STEP = 25;
 
+function initialView(key: string) {
+  const defaults = { zoom: 100, surface: 50, grid: true };
+  try {
+    const value = JSON.parse(localStorage.getItem(key) ?? "null");
+    if (Number.isInteger(value?.zoom) && value.zoom >= MIN_ZOOM && value.zoom <= MAX_ZOOM &&
+        Number.isInteger(value.surface) && value.surface >= 0 && value.surface <= 100 &&
+        typeof value.grid === "boolean") return value as typeof defaults;
+  } catch { /* As preferências são opcionais. */ }
+  return defaults;
+}
+
 function stepZoom(zoom: number, direction: number) {
-  return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom + direction * ZOOM_STEP));
+  const next = zoom === MIN_ZOOM && direction > 0 ? ZOOM_STEP : zoom + direction * ZOOM_STEP;
+  return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, next));
 }
 
 const instructions: Record<Tool, string> = {
   select: "",
+  diamond: "Clique e arraste para desenhar um losango.",
+  sticky: "Clique para inserir uma nota adesiva. Dê dois cliques no texto para editar.",
   hand: "Arraste para mover o quadro.",
   pencil: "Arraste para desenhar livremente.",
   marker: "Arraste para destacar uma área da lousa.",
@@ -73,15 +90,39 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
 }) {
   const [tool, setTool] = useState<Tool>("select");
   const [styles, setStyles] = useState<Record<Exclude<Tool, "select" | "erase" | "hand">, ElementStyle>>({
-    rectangle: { noFill: true }, circle: { noFill: true }, arrow: {}, line: {}, text: { font: "caveat" },
+    diamond: { noFill: true },
+    sticky: {},
+    rectangle: { noFill: true }, circle: { noFill: true }, arrow: {}, line: {}, text: { font: "system" },
     pencil: {}, marker: { color: "#fff176" },
   });
   const [strokeWidths, setStrokeWidths] = useState({ pencil: 3, marker: 18, erase: 16 });
   const [selection, setSelectedIds] = useState<string[]>([]);
-  const [surfacePercent, setSurfacePercent] = useState(50);
+  const viewKey = `whiteboard:view:${server ? "server" : "local"}:${boardId}`;
+  const [view] = useState(() => initialView(viewKey + ":settings"));
+  const [surfacePercent, setSurfacePercent] = useState(view.surface);
+  const [focusMode, setFocusMode] = useState(false);
   const surface = getBoardSurface(surfacePercent);
-  const [showGrid, setShowGrid] = useState(true);
-  const [zoom, setZoom] = useState(100);
+  useEffect(() => {
+    function focusShortcut(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
+          event.isComposing || document.querySelector("dialog[open]") ||
+          (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.closest("input,select,textarea")))) return;
+      if (event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        setFocusMode(value => !value);
+      } else if (event.key === "Escape") setFocusMode(false);
+    }
+    window.addEventListener("keydown", focusShortcut);
+    return () => window.removeEventListener("keydown", focusShortcut);
+  }, []);
+  const [showGrid, setShowGrid] = useState(view.grid);
+  const [zoom, setZoom] = useState(view.zoom);
+  const [menu, setMenu] = useState<Point>();
+  useEffect(() => {
+    try {
+      localStorage.setItem(viewKey + ":settings", JSON.stringify({ surface: surfacePercent, grid: showGrid, zoom }));
+    } catch { /* O desenho continua disponível sem preferências. */ }
+  }, [viewKey, surfacePercent, showGrid, zoom]);
   const editor = useRef<HTMLElement>(null);
   const boardArea = useRef<HTMLDivElement>(null);
   const drawingLayer = useRef<Layer>(null);
@@ -90,8 +131,8 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
   const [exportError, setExportError] = useState("");
   const [imageError, setImageError] = useState("");
   const [importing, setImporting] = useState(false);
-  const { replaced, replacedAnother } = useBoardTab(`${server ? "server" : "local"}:${boardId}`);
-  const board = useWhiteboard(storage, replaced);
+  const board = useWhiteboard(storage);
+  const { replaced, replacedAnother, blocked } = useBoardTab(`${server ? "server" : "local"}:${boardId}`, board.dirty);
   const tabNotice = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (replaced || replacedAnother) tabNotice.current?.showModal();
@@ -163,6 +204,45 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
   }
   const canExport = !board.loading && !board.loadFailed && !deleting;
   const disabled = replaced || !canExport;
+  const chosen = useMemo(() => board.shapes.filter(({ id }) => selectedIdSet.has(id)), [board.shapes, selectedIdSet]);
+  const units = useMemo(() => selectionUnits(chosen), [chosen]);
+  const grouped = chosen.some((shape) => shape.groupId);
+
+  function selectionAction(action: SelectionAction) {
+    if (disabled) return;
+    setTool("select");
+    if (action === "selectAll") {
+      setSelectedIds(board.shapes.map(({ id }) => id));
+    } else if (!chosen.length) return;
+    else if (action === "duplicate") {
+      const copies = cloneSelection(chosen, PASTE_OFFSET);
+      board.setShapes((current) => [...current, ...copies]);
+      setSelectedIds(copies.map(({ id }) => id));
+    } else if (action === "group" || action === "ungroup") {
+      if (action === "group" ? units.length < 2 : !grouped) return;
+      const groupId = action === "group" ? crypto.randomUUID() : undefined;
+      board.setShapes((current) => current.map((shape) => selectedIdSet.has(shape.id) ? { ...shape, groupId } : shape));
+    } else if (action === "delete") eraseShapes(selectedIds);
+    else {
+      const arranged = arrange(board.shapes, selectedIdSet, action, drawingLayer.current);
+      board.setShapes(arranged);
+    }
+  }
+
+  useEffect(() => {
+    function handleSelection(event: KeyboardEvent) {
+      if (disabled || event.defaultPrevented || event.altKey || !(event.ctrlKey || event.metaKey)) return;
+      if (event.target instanceof HTMLElement && (event.target.isContentEditable ||
+          event.target.closest("dialog, input, select, textarea"))) return;
+      const key = event.key.toLowerCase();
+      if (event.shiftKey && key !== "g") return;
+      if (key !== "a" && (tool !== "select" || !chosen.length || (key !== "d" && key !== "g"))) return;
+      event.preventDefault();
+      if (!event.repeat) selectionAction(key === "a" ? "selectAll" : key === "d" ? "duplicate" : event.shiftKey ? "ungroup" : "group");
+    }
+    window.addEventListener("keydown", handleSelection);
+    return () => window.removeEventListener("keydown", handleSelection);
+  });
 
   async function exportPng() {
     const layer = drawingLayer.current;
@@ -214,13 +294,8 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
       const last = previousPaste.current;
       const offset = last?.payload === payload ? last.offset + PASTE_OFFSET : PASTE_OFFSET;
       previousPaste.current = { payload, offset };
-      const copyIds = new Map(data.map(({ id }) => [id, crypto.randomUUID()]));
-      const copies = data.map((shape) => ({
-        ...updateShapeTargets(shape, (id) => copyIds.get(id)),
-        id: copyIds.get(shape.id)!,
-        x: shape.x + offset,
-        y: shape.y + offset,
-      }));
+      const copies = cloneSelection(data, offset);
+      if (!isImportableBoard(copies)) return;
       event.preventDefault();
       board.setShapes((shapes) => [...shapes, ...copies]);
       setSelectedIds(copies.map(({ id }) => id));
@@ -240,6 +315,13 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
     setImporting(true);
     try {
       const image = await readBoardImage(file);
+      const layer = drawingLayer.current;
+      const stage = layer?.getStage();
+      if (layer && stage && (layer.x() || layer.y() || layer.scaleX() !== 1)) {
+        const center = layer.getAbsoluteTransform().copy().invert().point({ x: stage.width() / 2, y: stage.height() / 2 });
+        image.x = center.x - image.width / 2;
+        image.y = center.y - image.height / 2;
+      }
       addShape(image);
       setSelectedIds([image.id]);
       setTool("select");
@@ -251,9 +333,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
   }
 
   function updateShape(id: string, update: (shape: Shape) => Shape) {
-    board.setShapes((shapes) => shapes.map((shape) =>
-      shape.id === id ? update(shape) : shape,
-    ));
+    board.setShapes((shapes) => resizeConnectedShape(shapes, id, update));
   }
 
   function changeImageSize(id: string, width: number, height: number) {
@@ -335,19 +415,22 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
     board.setShapes((shapes) => moveConnectedShapes(shapes, ids, delta));
   }
 
-  const saveError = server && board.saveError
+  const saveError = (server || board.saveConflict) && board.saveError
     ? board.saveError
     : "Não foi possível salvar as últimas alterações.";
 
   function reloadServerBoard() {
-    if (!window.confirm("Carregar a versão do servidor e descartar as alterações locais?")) return;
+    if (!window.confirm(server ? "Carregar a versão do servidor e descartar as alterações locais?" :
+      "Descartar as alterações desta aba e carregar a versão salva no navegador?")) return;
     setSelectedIds([]);
     board.retryLoad();
   }
 
   return (
-    <main ref={editor} className="app board-editor">
+    <main ref={editor} className="app board-editor" data-night={surface.dark} data-focus={focusMode}>
+      {focusMode && <button className="leave-focus" onClick={() => setFocusMode(false)}>Sair do foco · Esc</button>}
       <header className="app-header">
+        <div className="studio-brand"><b aria-hidden="true">W</b>Whiteboard</div>
         <h1 className="board-title" title={boardName}>{boardName}</h1>
         <div className="board-library">
           {navigation?.(board.dirty || importing || replaced)}
@@ -358,6 +441,12 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
               {board.dirty ? "Salvando…" : <>Salvo<span className="save-status-location">{server ? " no servidor" : " neste navegador"}</span></>}
             </span>
           )}
+          <button className="studio-control" title="Modo foco (F)" aria-label="Modo foco" onClick={() => setFocusMode(true)}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></svg>
+          </button>
+          <button className="studio-control" title="Alternar tema" aria-label="Tema escuro" aria-pressed={surface.dark} onClick={() => setSurfacePercent(surface.dark ? 50 : 100)}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor"/></svg>
+          </button>
           <details className="board-actions" onKeyDown={(event) => {
             if (event.key !== "Escape") return;
             event.currentTarget.open = false;
@@ -373,6 +462,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
               </svg>
             </summary>
             <div className="board-action-list">
+              <button className="mobile-focus" type="button" onClick={event => { closeBoardActions(event.currentTarget); setFocusMode(true); }}>Modo foco</button>
               <div className="board-appearance">
                 <label className="board-surface">
                   <span className="surface-label">Fundo</span>
@@ -393,6 +483,11 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
                   Mostrar grade
                 </label>
               </div>
+              <button type="button" disabled={disabled || !board.shapes.length} onClick={(event) => {
+                const rect = event.currentTarget.getBoundingClientRect();
+                closeBoardActions(event.currentTarget);
+                setMenu({ x: rect.x, y: rect.y });
+              }}>Organizar elementos</button>
               <button type="button" disabled={!canExport && !board.saveConflict} onClick={(event) => {
                 closeBoardActions(event.currentTarget);
                 exportDialog.current?.showModal();
@@ -406,9 +501,13 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
         </div>
       </header>
 
+      {menu && !disabled && <SelectionMenu point={menu} count={chosen.length} units={units.length} grouped={grouped}
+        run={selectionAction} close={() => setMenu(undefined)} />}
       <dialog ref={tabNotice} className="board-dialog" aria-labelledby="board-tab-title" aria-describedby="board-tab-message">
         <h2 id="board-tab-title">Quadro aberto em duas abas</h2>
-        <p id="board-tab-message">{replaced
+        <p id="board-tab-message">{replaced && blocked
+          ? "A outra aba tem alterações pendentes. Aguarde o salvamento nela e recarregue esta página."
+          : replaced
           ? "Este quadro foi aberto em outra aba. A edição foi desativada nesta aba."
           : "A edição deste quadro passou para esta aba."}</p>
         <form method="dialog"><button>OK</button></form>
@@ -449,7 +548,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
         <div className="message">
           <p role="alert">{saveError}</p>
           {board.saveConflict ? (
-            <button type="button" onClick={reloadServerBoard}>Carregar versão do servidor</button>
+            <button type="button" onClick={reloadServerBoard}>{server ? "Carregar versão do servidor" : "Carregar versão salva"}</button>
           ) : (
             <button type="button" onClick={board.retrySave}>Tentar salvar novamente</button>
           )}
@@ -478,6 +577,21 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
           ref={boardArea}
           tabIndex={0}
           inert={replaced}
+          onContextMenu={(event) => {
+            const layer = drawingLayer.current;
+            const stage = layer?.getStage();
+            if (!stage || !layer || disabled || !(event.target instanceof HTMLCanvasElement)) return;
+            event.preventDefault();
+            const bounds = stage.container().getBoundingClientRect();
+            const hit = layer.getIntersection({ x: event.clientX - bounds.x, y: event.clientY - bounds.y });
+            const id = hit?.findAncestor(".board-shape")?.id();
+            if (id && !selectedIdSet.has(id)) {
+              const group = board.shapes.find((shape) => shape.id === id)?.groupId;
+              setSelectedIds(group ? board.shapes.filter((shape) => shape.groupId === group).map((shape) => shape.id) : [id]);
+            }
+            setTool("select");
+            setMenu({ x: event.clientX, y: event.clientY });
+          }}
           onPointerDownCapture={(event) => {
             if (event.button === 0 && event.target instanceof Element && event.target.matches(".quadro, .board-stage canvas")) {
               event.currentTarget.focus({ preventScroll: true });
@@ -492,6 +606,8 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
           }}
         >
           <Whiteboard
+            exportingPng={exportingPng}
+            viewKey={viewKey}
             layer={drawingLayer}
             tool={tool}
             drawingStyle={drawingStyle}
@@ -505,6 +621,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
             shapes={board.shapes}
             disabled={disabled}
             onAdd={addShape}
+            onAddMany={(items) => board.setShapes((current) => [...current, ...items])}
             onTextEdit={editText}
             onMove={moveShapes}
             onImageResize={changeImageSize}
@@ -518,6 +635,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
               <span className="selection-count">{selectedIds.length} elementos selecionados</span>
             )}
           </div>
+          <span className="studio-count">{board.shapes.length} {board.shapes.length === 1 ? "elemento" : "elementos"}</span>
           <div className="zoom-controls" role="group" aria-label="Zoom do quadro">
             <button
               type="button"

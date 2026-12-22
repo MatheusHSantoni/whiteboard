@@ -1,5 +1,23 @@
 # Whiteboard
 
+## Área de trabalho
+
+Use **F** para entrar ou sair do modo foco, **Esc** para sair e **/** para buscar uma ferramenta pelo nome. No computador, a barra vertical fica à esquerda e as propriedades aparecem à direita. A alternância de tema muda também o fundo da lousa e da exportação PNG.
+
+Em **Novo quadro**, escolha o modelo em branco, Dev ou QA. O arquivo importado tem prioridade sobre o modelo. Projetos usam o formato **Projeto / Nome** no seletor. Para mudar um quadro de projeto, renomeie-o nesse formato.
+
+## Uso pessoal na Vercel
+
+Use o preset Vite, Node 24, `npm run build` e o diretório de saída `dist`. A publicação estática funciona sem configurar o servidor SQLite. O build gera o service worker com os arquivos da interface. Abra o site online, aguarde a instalação e reabra no mesmo endereço antes de testar offline. A opção de instalar o aplicativo depende do navegador.
+
+Os quadros ficam no IndexedDB do perfil e da origem do site. Um domínio de preview, outro navegador ou outro computador têm armazenamento separado. Use sempre o mesmo domínio de produção. Antes de trocar de endereço ou limpar dados do site, exporte seus desenhos.
+
+Em **Novo quadro → Gerenciar quadros e backups**, renomeie ou duplique o quadro ativo, recupere itens da lixeira e baixe uma cópia JSON dos quadros ativos. A restauração cria cópias com novos identificadores. O limite por arquivo importado é 50 MiB. Para importar apenas um quadro use o campo de arquivo de **Novo quadro**.
+
+Em navegadores compatíveis, escolha um arquivo dedicado para o backup automático. Ele é substituído após uma pausa nas edições, enquanto a página estiver aberta. Aguarde a confirmação antes de sair e reative ao abrir outra sessão. Guarde cópias datadas separadamente. Lixeira e preferências visuais ficam fora do backup.
+
+Use Ctrl+A para selecionar tudo, Ctrl+D para duplicar, Ctrl+G para agrupar e Ctrl+Shift+G para desagrupar. O botão direito abre opções de alinhamento e ordem de desenho. O zoom vai de 10% a 500%.
+
 Quadro branco digital local para criar retângulos, círculos, setas e anotações. A versão 0.1 usa React, TypeScript, Vite, React Konva e IndexedDB.
 
 ## Executar

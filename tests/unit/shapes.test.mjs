@@ -1,6 +1,26 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createDrawing, isShape } from "../../src/types/shapes.ts";
+import { createDrawing, isImportableBoard, isShape, isShapeList } from "../../src/types/shapes.ts";
+
+test("restringe a importação sem bloquear dados antigos na leitura local", () => {
+  const box = { id: "r", type: "rectangle", width: 50, height: 30, x: 2, y: 5, diamond: true, groupId: "g" };
+  const arrow = { id: "a", type: "arrow", x: 2, y: 5, dx: 50, dy: 30, startTarget: "r" };
+  assert.equal(isImportableBoard([arrow, box]), true);
+  assert.equal(isImportableBoard([arrow]), false);
+  assert.equal(isImportableBoard([{ ...box, width: 1e308 }]), false);
+  assert.equal(isShapeList([arrow]), true);
+  assert.equal(isShape({ ...box, groupId: "" }), false);
+  assert.equal(isShape({ ...box, diamond: 1 }), false);
+  assert.equal(isShape({ ...box, locked: "false" }), false);
+});
+
+test("verifica a assinatura da imagem declarada no backup", () => {
+  const image = { id: "p", type: "image", x: 1, y: 2, width: 1, height: 1 };
+  const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  assert.equal(isImportableBoard([{ ...image, src: png }]), true);
+  assert.equal(isImportableBoard([{ ...image, src: png.replace("png", "jpeg") }]), false);
+  assert.equal(isImportableBoard([{ ...image, src: "data:image/png;base64,AAAA" }]), false);
+});
 
 test("cria um retângulo ao arrastar para cima e para a esquerda", () => {
   assert.deepEqual(createDrawing("r", "rectangle", { x: 40, y: 50 }, { x: 10, y: 30 }), {

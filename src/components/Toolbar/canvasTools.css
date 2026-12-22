@@ -1,0 +1,11 @@
+.quadro--diamond { cursor: crosshair; }
+.quadro--sticky { cursor: text; }
+
+@media (min-width: 561px) and (max-width: 660px), (min-width: 1280px) and (max-width: 1310px) {
+  .tool-dock .drawing-tools > .icon-tool-button,
+  .tool-dock .drawing-tools > .compact-style {
+    min-width: 32px;
+    padding-inline: 4px;
+  }
+  .tool-dock .drawing-tools { gap: 1px; }
+}

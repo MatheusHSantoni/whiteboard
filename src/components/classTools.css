@@ -2,7 +2,7 @@
   position:fixed; bottom:var(--edge,12px); right:var(--edge,12px); z-index:7;
   color:var(--editor-text,#232d4d); font-size:14px;
 }
-.lesson-panel,.lesson-controls,.lesson-map {
+.lesson-panel,.lesson-controls {
   background:var(--editor-surface,white); border:1px solid var(--editor-border,#dcd9ee);
   border-radius:14px; box-shadow:0 4px 18px #1d164a14;
 }
@@ -27,7 +27,6 @@
 .lesson summary {padding-block:12px}
 .lesson-row,.lesson form {margin-top:6px}
 .lesson input,.lesson-row button:first-child {flex:1}
-.lesson-map {display:block; margin:0 0 8px auto; cursor:crosshair}
 .lesson-stage {
   position: fixed;
   inset: 0;

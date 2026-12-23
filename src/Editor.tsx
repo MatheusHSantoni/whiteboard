@@ -64,6 +64,14 @@ function initialView(key: string) {
   return defaults;
 }
 
+function initialOffset(viewKey: string): Point {
+    try {
+      const saved = JSON.parse(localStorage.getItem(viewKey + ":offset") ?? "null");
+      if (Number.isFinite(saved?.x) && Number.isFinite(saved?.y)) return { x: saved.x, y: saved.y };
+    } catch { /* Storage can be disabled. */ }
+    return { x: 0, y: 0 };
+}
+
 function stepZoom(zoom: number, direction: number) {
   const next = zoom === MIN_ZOOM && direction > 0 ? ZOOM_STEP : zoom + direction * ZOOM_STEP;
   return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, next));
@@ -78,7 +86,7 @@ const instructions: Record<Tool, string> = {
   marker: "Arraste para destacar uma área da lousa.",
   erase: "Arraste para apagar partes dos traços. Use Delete para apagar um traço selecionado.",
   rectangle: "Clique e arraste para desenhar um retângulo.",
-  circle: "Clique no centro e arraste para definir o raio do círculo.",
+  circle: "Arraste de um canto ao outro para desenhar um círculo.",
   line: "Clique e arraste para desenhar uma linha.",
   arrow: "Clique e arraste do início até a ponta da seta.",
   text: "Clique no quadro e digite. Enter confirma e Esc cancela.",
@@ -112,13 +120,6 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
   const [surfacePercent, setSurfacePercent] = useState(view.surface);
   const [focusMode, setFocusMode] = useState(false);
   const surface = getBoardSurface(surfacePercent);
-<<<<<<< HEAD
-  const [showGrid, setShowGrid] = useState(true);
-  const [{ zoom, offset }, setView] = useState({ zoom: 100, offset: { x: 0, y: 0 } });
-  function setZoom(value: number | ((current: number) => number)) {
-    setView(view => ({ ...view, zoom: typeof value === "number" ? value : value(view.zoom) }));
-  }
-=======
   useEffect(() => {
     function focusShortcut(event: KeyboardEvent) {
       if (event.defaultPrevented || event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
@@ -133,14 +134,16 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
     return () => window.removeEventListener("keydown", focusShortcut);
   }, []);
   const [showGrid, setShowGrid] = useState(view.grid);
-  const [zoom, setZoom] = useState(view.zoom);
+  const [{ zoom, offset }, setView] = useState(() => ({ zoom: view.zoom, offset: initialOffset(viewKey) }));
+  function setZoom(value: number | ((current: number) => number)) {
+    setView(view => ({ ...view, zoom: typeof value === "number" ? value : value(view.zoom) }));
+  }
   const [menu, setMenu] = useState<Point>();
   useEffect(() => {
     try {
       localStorage.setItem(viewKey + ":settings", JSON.stringify({ surface: surfacePercent, grid: showGrid, zoom }));
     } catch { /* O desenho continua disponível sem preferências. */ }
   }, [viewKey, surfacePercent, showGrid, zoom]);
->>>>>>> f2d55fa2b5444b10bbd976fa03d1789585cdb04f
   const editor = useRef<HTMLElement>(null);
   const boardArea = useRef<HTMLDivElement>(null);
   const drawingLayer = useRef<Layer>(null);

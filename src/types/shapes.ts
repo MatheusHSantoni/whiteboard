@@ -115,7 +115,13 @@ export function createDrawing(
   if (Math.max(width, height) < 5) return null;
 
   if (type === "arrow" || type === "line") return { id, type, ...start, dx, dy };
-  if (type === "circle") return { id, type, ...start, radius: Math.hypot(dx, dy) };
+  if (type === "circle") {
+    // Anchor the bounding square at the first corner while storing the original center/radius format.
+    const radius = Math.max(width, height) / 2;
+    const x = start.x + (dx < 0 ? -radius : radius);
+    const y = start.y + (dy < 0 ? -radius : radius);
+    return { id, type, x, y, radius };
+  }
   if (width === 0 || height === 0) return null;
 
   return { id, type, x: Math.min(start.x, end.x), y: Math.min(start.y, end.y), width, height };

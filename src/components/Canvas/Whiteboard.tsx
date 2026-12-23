@@ -1,3 +1,4 @@
+import Rulers from "./Rulers";
 import { align, type Alignment } from "./alignment";
 import { recognizeStroke } from "./recognizeStroke";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
@@ -111,25 +112,12 @@ function selectionBounds(start: Point, end: Point) {
 }
 
 export default function Whiteboard({
-<<<<<<< HEAD
+  loading, onDraftChange, onZoom, onRotate, eraseWhole, recognizeShapes, penOnly,
+  viewKey, exportingPng, onAddMany,
   layer, tool, drawingStyle, strokeWidth, scale, offset, onPan, surface, showGrid, onErase, selectedIds, onSelect, shapes, disabled, onAdd, onTextEdit, onMove, onImageResize, onResize, onTextResize, onArrowBend, onConnectorEnd,
 }: WhiteboardProps) {
   const container = useRef<HTMLDivElement>(null);
-=======
-  loading, onDraftChange, onZoom, onRotate, eraseWhole, recognizeShapes, penOnly,
-  viewKey, exportingPng, onAddMany,
-  layer, tool, drawingStyle, strokeWidth, scale, surface, showGrid, onErase, selectedIds, onSelect, shapes, disabled, onAdd, onTextEdit, onMove, onImageResize, onResize, onTextResize, onArrowBend, onConnectorEnd,
-}: WhiteboardProps) {
-  const container = useRef<HTMLDivElement>(null);
   const offsetKey = viewKey + ":offset";
-  const [offset, setOffset] = useState<Point>(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(offsetKey) ?? "null");
-      if (Number.isFinite(saved?.x) && Number.isFinite(saved?.y)) return { x: saved.x, y: saved.y };
-    } catch { /* Storage can be disabled. */ }
-    return { x: 0, y: 0 };
-  });
->>>>>>> f2d55fa2b5444b10bbd976fa03d1789585cdb04f
   const [panning, setPanning] = useState(false);
   useEffect(() => {
     if (panning || disabled) return;
@@ -226,7 +214,7 @@ export default function Whiteboard({
   useEffect(() => {
     function view(e: Event) {
       const { position, mode } = (e as CustomEvent).detail;
-      if (position) setOffset(position);
+      if (position) onPan(position);
       if (mode) setAlignment(mode);
     }
     window.addEventListener("board-view", view);
@@ -601,7 +589,7 @@ export default function Whiteboard({
         event.stopPropagation();
         const zoom = Math.max(.01,Math.min(5,Math.round(100*start.scale*pair.distance/start.distance)/100));
         onZoom(zoom);
-        setOffset({x:pair.x-start.anchor.x*zoom, y:pair.y-start.anchor.y*zoom});
+        onPan({x:pair.x-start.anchor.x*zoom, y:pair.y-start.anchor.y*zoom});
       }}
       onPointerUpCapture={event => {
         releasePointer(event.pointerId);
@@ -696,6 +684,7 @@ export default function Whiteboard({
           {marquee && <Rect {...marquee} fill="#2563eb25" stroke="#2563eb" strokeScaleEnabled={false} listening={false} />}
         </Layer>
       </Stage>
+      <Rulers {...dimensions} x={offset.x} y={offset.y} scale={scale} dark={surface.dark} />
       {gesture && guides.x !== undefined && <div style={{position:"absolute",pointerEvents:"none",insetBlock:0,left:offset.x+guides.x*scale,borderLeft:"1px dashed #e44585"}} />}
       {gesture && guides.y !== undefined && <div style={{position:"absolute",pointerEvents:"none",insetInline:0,top:offset.y+guides.y*scale,borderTop:"1px dashed #e44585"}} />}
       {textPosition && (

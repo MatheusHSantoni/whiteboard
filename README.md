@@ -2,6 +2,8 @@
 
 ## Área de trabalho
 
+As réguas superior e esquerda indicam coordenadas em unidades da lousa. A escala acompanha o zoom e o deslocamento. Elas não aparecem nas exportações.
+
 Use **F** para entrar ou sair do modo foco, **Esc** para sair e **/** para buscar uma ferramenta pelo nome. No computador, a barra vertical fica à esquerda e as propriedades aparecem à direita. A alternância de tema muda também o fundo da lousa e da exportação PNG.
 
 Em **Novo quadro**, escolha o modelo em branco, Dev ou QA. O arquivo importado tem prioridade sobre o modelo. Projetos usam o formato **Projeto / Nome** no seletor. Para mudar um quadro de projeto, renomeie-o nesse formato.
@@ -24,7 +26,7 @@ Quadro branco digital local para criar retângulos, círculos, setas e anotaçõ
 
 - **Novo quadro → Biblioteca e lixeira** organiza, duplica e recupera quadros. Até cinco versões anteriores são guardadas no mesmo armazenamento, com intervalo mínimo de um minuto. Exporte também o JSON para manter uma cópia independente.
 - **Ações do quadro → Objetos e camadas** permite buscar, selecionar, ordenar, bloquear, agrupar, recortar imagens e girar elementos em passos de 90°. Use as setas para mover e Ctrl+D para duplicar.
-- **Tools** oferece modelos, régua em unidades do quadro, alinhamento, minimapa, laser, temporizador e PDF. Salve áreas como páginas no navegador atual. O JSON e a sincronização do servidor guardam os desenhos, sem a lista de áreas. Na apresentação, navegue pelas setas e saia com Esc. O PDF contém imagens rasterizadas.
+- **Tools** oferece modelos, alinhamento, laser, temporizador e PDF. Salve áreas como páginas no navegador atual. O JSON e a sincronização do servidor guardam os desenhos, sem a lista de áreas. Na apresentação, navegue pelas setas e saia com Esc. O PDF contém imagens rasterizadas.
 - Importação limitada a 50 MiB e 50 mil elementos. O servidor exige revisão na exclusão. Para publicação, configure HTTPS e controle por IP no proxy. O limite interno de 20 recusas por minuto usa o endereço da conexão direta, que pode ser compartilhado pelo proxy.
 
 ## Edição e apresentação
@@ -33,7 +35,7 @@ Quadro branco digital local para criar retângulos, círculos, setas e anotaçõ
 - Use a pinça para ampliar ou reduzir. Com uma caneta digital, ative o modo exclusivo para reduzir marcas da palma da mão. O lápis oferece reconhecimento de formas e a borracha permite apagar parte do traço ou o traço inteiro.
 - Na seleção, use a alça de rotação ou segure Shift ao redimensionar para manter a proporção. Há opções de tracejado, pontas de seta e cores favoritas. Ctrl+Z desfaz e Ctrl+Y ou Ctrl+Shift+Z refaz.
 - Clique na nota para digitar. A altura acompanha o texto. Ajuste largura, cor do papel e fonte ou transforme a nota em lista de tarefas. Em telas pequenas, abra **Opções da nota** para duplicar ou personalizar.
-- Em **Tools**, experimente o laser com rastro, a cortina, o holofote, o temporizador com som opcional, a calculadora, a régua e o transferidor. Use as miniaturas para navegar entre páginas.
+- Em **Tools**, experimente o laser com rastro, a cortina, o holofote, o temporizador com som opcional, a calculadora. Use as miniaturas para navegar entre páginas.
 - Em **Ações do quadro → Importar PDF**, cada página vira uma imagem bloqueada para anotar por cima. A conversão descarta o texto selecionável e os links. O arquivo de entrada e o quadro convertido precisam caber nos limites de importação. Desfaça a importação em uma etapa. Em **Tools**, exporte o quadro completo ou as páginas.
 
 ### Recuperação local
@@ -57,7 +59,7 @@ Abra http://127.0.0.1:5173. Use o mesmo endereço, porta e perfil do navegador p
 | --- | --- | --- |
 | Selecionar | Alt + V | Clique em um elemento ou arraste-o para mover. |
 | Retângulo | Alt + S | Arraste entre dois cantos para definir largura e altura. |
-| Círculo | Alt + C | Clique no centro e arraste para definir o raio. |
+| Círculo | Alt + C | Arraste de um canto ao outro para desenhar um círculo. |
 | Seta | Alt + A | Arraste da origem até a ponta. |
 | Texto | Alt + T | Clique onde quer escrever e digite. Enter ou um clique fora confirma. Shift + Enter quebra a linha e Esc cancela. |
 | Nota adesiva | Alt + N | Clique para inserir e digite. Em Selecionar, clique em qualquer parte da nota para editar ou arraste para movê-la. A altura acompanha o texto. |

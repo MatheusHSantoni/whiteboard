@@ -12,6 +12,10 @@ test("restringe a importação sem bloquear dados antigos na leitura local", () 
   assert.equal(isShape({ ...box, groupId: "" }), false);
   assert.equal(isShape({ ...box, diamond: 1 }), false);
   assert.equal(isShape({ ...box, locked: "false" }), false);
+  assert.equal(isShape({ ...box, noteShape: "oval", minHeight: 200 }), true);
+  assert.equal(isShape({ ...box, noteShape: "estrela" }), false);
+  assert.equal(isShape({ ...box, minHeight: -1 }), false);
+  assert.equal(isShape({ ...arrow, noteShape: "oval" }), false);
 });
 
 test("verifica a assinatura da imagem declarada no backup", () => {
@@ -35,9 +39,9 @@ test("mantém a direção da seta e descarta gestos curtos", () => {
   assert.equal(createDrawing("a", "arrow", { x: 0, y: 0 }, { x: 4, y: 4 }), null);
 });
 
-test("cria círculos pelo raio e valida as dimensões das formas", () => {
+test("cria círculos a partir de um canto e valida as dimensões das formas", () => {
   const circle = createDrawing("c", "circle", { x: 80, y: 90 }, { x: 50, y: 50 });
-  assert.deepEqual(circle, { id: "c", type: "circle", x: 80, y: 90, radius: 50 });
+  assert.deepEqual(circle, { id: "c", type: "circle", x: 60, y: 70, radius: 20 });
   assert.equal(isShape(circle), true);
   assert.equal(isShape({ ...circle, radius: Infinity }), false);
 
@@ -64,4 +68,15 @@ test("rejeita lacunas nas coordenadas de traços e nas marcações de texto", ()
   assert.equal(isShape({ ...stroke, points: Array(2) }), false);
   assert.equal(isShape({ ...text, marks: [{ index: 0, color: "#123abc" }] }), true);
   assert.equal(isShape({ ...text, marks: Array(1) }), false);
+});
+
+test("mantém o canto inicial e a proporção do círculo em todas as direções", () => {
+  const start = { x: 100, y: 100 };
+  for (const dx of [-40, 40]) {
+    for (const dy of [-30, 30]) {
+      const shape = createDrawing("c", "circle", start, { x: start.x + dx, y: start.y + dy });
+      assert.deepEqual(shape, { id: "c", type: "circle", x: start.x + dx / 2, y: start.y + Math.sign(dy) * 20, radius: 20 });
+    }
+  }
+  assert.equal(createDrawing("c", "circle", start, start), null);
 });

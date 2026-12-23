@@ -19,7 +19,7 @@ Abra http://127.0.0.1:5173. Use sempre o mesmo endereço, porta e perfil do nave
 | --- | --- | --- |
 | Selecionar | Alt + V | Clique em um elemento ou arraste-o para mover. Arraste em área vazia para selecionar vários. |
 | Retângulo | Alt + S | Arraste entre dois cantos. |
-| Círculo | Alt + C | Clique no centro e arraste para definir o raio. |
+| Círculo | Alt + C | Arraste de um canto ao outro para desenhar um círculo. |
 | Seta | Alt + A | Arraste da origem até a ponta. Solte perto de uma forma para conectá-la. |
 | Texto | Alt + T | Clique e digite. Enter ou um clique fora confirma, Shift + Enter quebra a linha e Esc cancela. |
 | Nota adesiva | Alt + N | Clique para inserir e digite. Em Selecionar, um clique na nota edita e arrastar move. |
@@ -28,6 +28,7 @@ A lista completa fica em **Ações do quadro → Ajuda e personalização**, ond
 
 **Navegação e zoom**
 
+- As réguas superior e esquerda indicam coordenadas em unidades da lousa. A escala acompanha o zoom e o deslocamento. Elas não aparecem nas exportações.
 - Gire a roda do mouse sobre o quadro para ampliar ou reduzir: o ponto sob o cursor fica fixo e, no trackpad, o zoom é contínuo.
 - Os botões **−** e **+** e os atalhos **Ctrl + =** / **Ctrl + −** mudam o zoom em passos de 25% mantendo o centro da tela. Clique na porcentagem para voltar a 100%. O zoom vai de 1% a 500%.
 - Para mover a visualização, use a ferramenta **Mão** ou segure **Ctrl** e arraste. Em telas sensíveis ao toque, use a pinça.
@@ -39,13 +40,13 @@ A lista completa fica em **Ações do quadro → Ajuda e personalização**, ond
 - **Ctrl + A** seleciona tudo, **Ctrl + D** duplica, **Ctrl + G** agrupa e **Ctrl + Shift + G** desagrupa. **Ctrl + C** e **Ctrl + V** copiam e colam elementos.
 - **Ctrl + Z** desfaz e **Ctrl + Y** ou **Ctrl + Shift + Z** refaz.
 - O botão direito abre as opções de alinhamento e ordem. A alça de rotação gira o elemento, e Shift ao redimensionar mantém a proporção.
-- Textos têm cor, fonte, tamanho, negrito e formatação por trecho (cor e marca-texto). Notas podem virar lista de tarefas.
+- Textos têm cor, fonte, tamanho, negrito e formatação por trecho (cor e marca-texto). Notas podem virar lista de tarefas e ter formato (retângulo, arredondado, oval ou balão), largura e altura livres em **Opções da nota**.
 - **Inserir imagem** aceita PNG, JPEG ou WebP de até 5 MB. Em **Objetos e camadas** é possível recortar imagens, bloquear e ordenar elementos.
 - **F** liga o modo foco e **Esc** sai dele. O botão de tema alterna o fundo claro e escuro, que também vale para a exportação PNG.
 
 **Tools e apresentação**
 
-O botão **Tools** reúne modelos (mapa mental, fluxograma, plano de aula, régua, transferidor), alinhamento (livre, grade ou guias), minimapa, laser, cortina, holofote, temporizador, calculadora e medidas. Salve áreas visíveis como **Páginas** para apresentar e navegar pelas setas. As páginas ficam neste navegador e não entram no JSON nem no servidor.
+O botão **Tools** reúne o modelo de nota adesiva, alinhamento (livre, grade ou guias), laser, cortina, holofote, temporizador, calculadora e medidas. Salve áreas visíveis como **Páginas** para apresentar e navegar pelas setas. As páginas ficam neste navegador e não entram no JSON nem no servidor.
 
 **PDF**
 

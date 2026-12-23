@@ -52,13 +52,16 @@ export type Connector = PositionedShape & {
 
 export type Shape = Connector | (PositionedShape & (
   | { type: "square"; size: number }
-  | { type: "rectangle"; width: number; height: number; diamond?: boolean; sticky?: "placeholder" | "written" }
+  | { type: "rectangle"; width: number; height: number; diamond?: boolean; sticky?: "placeholder" | "written"; noteShape?: NoteShape; minHeight?: number }
   | { type: "circle"; radius: number }
   | { type: "image"; src: string; width: number; height: number }
   | { type: "text"; text: string; marks?: TextMark[]; width?: number }
   | { type: "pencil"; points: number[]; strokeWidth: number }
   | { type: "marker"; points: number[]; strokeWidth: number; textTarget?: string }
 ));
+
+export const NOTE_SHAPES = ["rect", "rounded", "oval", "bubble"] as const;
+export type NoteShape = typeof NOTE_SHAPES[number];
 
 export type TextGeometry = Point & { width: number; fontSize: number };
 export type TextResizeHandle = "left" | "right" | "top-left" | "top-right" | "bottom-left" | "bottom-right";
@@ -117,7 +120,13 @@ export function createDrawing(
   if (Math.max(width, height) < minSize) return null;
 
   if (type === "arrow" || type === "line") return { id, type, ...start, dx, dy };
-  if (type === "circle") return { id, type, ...start, radius: Math.hypot(dx, dy) };
+  if (type === "circle") {
+    // Anchor the bounding square at the first corner while storing the original center/radius format.
+    const radius = Math.max(width, height) / 2;
+    const x = start.x + (dx < 0 ? -radius : radius);
+    const y = start.y + (dy < 0 ? -radius : radius);
+    return { id, type, x, y, radius };
+  }
   if (width === 0 || height === 0) return null;
 
   return { id, type, x: Math.min(start.x, end.x), y: Math.min(start.y, end.y), width, height };
@@ -169,6 +178,10 @@ export function isShape(value: unknown): value is Shape {
   if (shape.diamond !== undefined && (shape.type !== "rectangle" || typeof shape.diamond !== "boolean")) return false;
   if (shape.sticky !== undefined && (shape.type !== "rectangle" ||
       (shape.sticky !== "placeholder" && shape.sticky !== "written"))) return false;
+  if (shape.noteShape !== undefined && (shape.type !== "rectangle" ||
+      !NOTE_SHAPES.some(value => value === shape.noteShape))) return false;
+  if (shape.minHeight !== undefined && (shape.type !== "rectangle" || !isPositiveNumber(shape.minHeight) ||
+      shape.minHeight > 4096)) return false;
   if (shape.fontSize !== undefined &&
       (typeof shape.fontSize !== "number" || !Number.isInteger(shape.fontSize) ||
         shape.fontSize < MIN_FONT_SIZE || shape.fontSize > MAX_FONT_SIZE)) return false;

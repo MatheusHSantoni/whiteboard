@@ -1,10 +1,11 @@
 import { Text } from "konva/lib/shapes/Text.js";
-import { DEFAULT_FONT_SIZE, FONTS, type Shape } from "../types/shapes";
+import { DEFAULT_FONT_SIZE, FONTS, type ElementStyle, type NoteShape, type Shape } from "../types/shapes";
 
 type Paper = Extract<Shape, { type: "rectangle" }>;
 type Label = Extract<Shape, { type: "text" }>;
 export type StickyNote = { paper: Paper; label: Label; placeholder: boolean };
 export const NOTE_PROMPT = "Minha nota";
+export type NotePatch = ElementStyle & { width?: number; height?: number; noteShape?: NoteShape; checklist?: boolean };
 
 // Antes do campo sticky, apenas a geometria e a paleta distinguiam os dois modelos.
 export function stickyNotes(shapes: Shape[]) {
@@ -64,19 +65,49 @@ export function includeNoteParts(shapes: Shape[], ids: string[]) {
   return removed;
 }
 
+const OVAL_TEXT = 0.7;
+const MIN_NOTE_HEIGHT = 96;
+
 export function noteHeight(paper: Paper, textY: number, contentHeight: number) {
-  return Math.max(96, Math.ceil(contentHeight + 2 * (textY - paper.y)));
+  const min = Math.max(MIN_NOTE_HEIGHT, paper.minHeight ?? 0);
+  if (paper.noteShape === "oval") return Math.max(min, Math.ceil(contentHeight / OVAL_TEXT));
+  return Math.max(min, Math.ceil(contentHeight + 2 * (textY - paper.y)));
 }
 
-// Use o mesmo motor de quebra de linhas do quadro, inclusive para palavras longas.
-export function fitNote(paper: Paper, label: Label): Paper {
+function measure(label: Label) {
   const node = new Text({
     text: label.text, width: label.width, padding: 4,
     fontFamily: FONTS[label.font ?? "system"].stack,
     fontSize: label.fontSize ?? DEFAULT_FONT_SIZE,
     fontStyle: label.bold ? "bold" : "normal",
   });
-  const height = noteHeight(paper, label.y, node.height());
+  const height = node.height();
   node.destroy();
-  return { ...paper, height, sticky: "written" };
+  return height;
+}
+
+// Posiciona o texto dentro do formato do papel e ajusta a altura ao conteúdo.
+export function layoutNote(paper: Paper, label: Label): { paper: Paper; label: Label } {
+  if (paper.noteShape === "oval") {
+    const inset = Math.round(paper.width * (1 - OVAL_TEXT) / 2);
+    const placed = { ...label, x: paper.x + inset, width: Math.max(48, paper.width - 2 * inset) };
+    const content = measure(placed);
+    const height = noteHeight(paper, paper.y, content);
+    return {
+      paper: { ...paper, height, sticky: "written" },
+      label: { ...placed, y: paper.y + Math.round((height - content) / 2) },
+    };
+  }
+  // Mantém o recuo original das notas; só o recalcula ao sair do formato oval.
+  const offset = label.x - paper.x, top = label.y - paper.y;
+  const pad = offset >= 8 && offset <= 16 ? offset : 12;
+  const placed = { ...label, x: paper.x + pad, y: paper.y + (top >= 8 && top <= 20 ? top : pad),
+    width: Math.max(48, paper.width - 2 * pad) };
+  const height = noteHeight(paper, placed.y, measure(placed));
+  return { paper: { ...paper, height, sticky: "written" }, label: placed };
+}
+
+// Use o mesmo motor de quebra de linhas do quadro, inclusive para palavras longas.
+export function fitNote(paper: Paper, label: Label): Paper {
+  return layoutNote(paper, label).paper;
 }

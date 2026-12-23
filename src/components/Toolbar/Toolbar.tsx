@@ -4,10 +4,10 @@ import pencilIcon from "../../assets/pencil.svg";
 import markerIcon from "../../assets/marker.svg";
 import "./canvasTools.css";
 import ColorPalette, { useRecentColors } from "./ColorPalette";
-import type { StickyNote } from "../../utils/stickyNotes";
+import type { NotePatch, StickyNote } from "../../utils/stickyNotes";
 import {
   DEFAULT_DRAWING_COLOR, DEFAULT_FILL, DEFAULT_FONT_SIZE, FONTS, FONT_SIZES,
-  IMAGE_TYPES, MAX_STROKE_WIDTH, type ElementStyle, type FreehandTool, type Shape, type Tool,
+  IMAGE_TYPES, MAX_STROKE_WIDTH, type ElementStyle, type FreehandTool, type NoteShape, type Shape, type Tool,
 } from "../../types/shapes";
 
 const tools = [
@@ -66,10 +66,17 @@ function ToolIcon({ tool }: { tool: Tool }) {
   );
 }
 
+const NOTE_FORMATS: readonly [NoteShape, string, string][] = [
+  ["rect", "Retângulo", "M4 5h16v14H4z"],
+  ["rounded", "Arredondado", "M9 5h6a5 5 0 0 1 5 5v4a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5v-4a5 5 0 0 1 5-5z"],
+  ["oval", "Oval", "M12 5c4.4 0 8 3.1 8 7s-3.6 7-8 7-8-3.1-8-7 3.6-7 8-7z"],
+  ["bubble", "Balão", "M6 4h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-4 4v-4H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"],
+];
+
 type ToolbarProps = {
   guide: RefObject<HTMLDialogElement | null>;
   note?: StickyNote;
-  onNoteChange: (patch: { width?: number; fillColor?: string; checklist?: boolean }) => void;
+  onNoteChange: (patch: NotePatch) => void;
   onDuplicate: () => void;
   eraseWhole: boolean;
   onEraseWhole: (value: boolean) => void;
@@ -390,19 +397,30 @@ export default function Toolbar({
                 <span style={{ background: color }} />
               </button>)}
           </div>
-          <label className="draw-setting">Largura
-            <input aria-label="Largura da nota" type="number" key={note.paper.id + ":" + note.paper.width}
-              defaultValue={Math.round(note.paper.width)} min={100} max={2048} step={1}
-              onKeyDown={event => {
-                if (event.key === "Enter") event.currentTarget.blur();
-                if (event.key === "Escape") event.currentTarget.value = String(Math.round(note.paper.width));
-              }}
-              onBlur={event => {
-                const width = event.target.valueAsNumber;
-                if (event.target.validity.valid && Number.isFinite(width) && width !== note.paper.width) onNoteChange({ width });
-                else event.target.value = String(Math.round(note.paper.width));
-              }}/> px
-          </label>
+          <div className="paper-shapes" role="group" aria-label="Formato da nota">
+            {NOTE_FORMATS.map(([shape, name, path]) => <button type="button" key={shape} title={name}
+              aria-label={"Formato " + name} aria-pressed={(note.paper.noteShape ?? "rect") === shape}
+              onClick={() => onNoteChange({ noteShape: shape })}>
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+                strokeLinejoin="round"><path d={path} /></svg>
+            </button>)}
+          </div>
+          {(["width", "height"] as const).map(side => {
+            const value = Math.round(note.paper[side]);
+            return <label className="draw-setting" key={side}>{side === "width" ? "Largura" : "Altura"}
+              <input aria-label={(side === "width" ? "Largura" : "Altura") + " da nota"} type="number"
+                key={note.paper.id + ":" + value} defaultValue={value} min={side === "width" ? 100 : 96} max={2048} step={1}
+                onKeyDown={event => {
+                  if (event.key === "Enter") event.currentTarget.blur();
+                  if (event.key === "Escape") event.currentTarget.value = String(value);
+                }}
+                onBlur={event => {
+                  const size = event.target.valueAsNumber;
+                  if (event.target.validity.valid && Number.isFinite(size) && size !== value) onNoteChange({ [side]: size });
+                  else event.target.value = String(value);
+                }}/> px
+            </label>;
+          })}
           <button type="button" onClick={() => onNoteChange({ checklist: true })}
             aria-pressed={/^[☐☑]( |$)/m.test(note.label.text)}>Lista de tarefas</button>
           <button type="button" onClick={onDuplicate}>Duplicar nota</button>

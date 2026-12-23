@@ -32,7 +32,6 @@ export default function ClassTools({ layer, boardId, shapes, scale, onViewChange
     return savedPages.filter(page=>!page.imageId || images.has(page.imageId));
   },[savedPages,shapes]);
   const [open,setOpen] = useState(false);
-  const [map,setMap] = useState(false);
   const [laser,setLaser] = useState(false);
   const [present,setPresent] = useState(false);
   const [shade,setShade] = useState<"Cortina" | "Holofote">();
@@ -51,8 +50,6 @@ export default function ClassTools({ layer, boardId, shapes, scale, onViewChange
   const [current,setCurrent] = useState(0);
   const panel = useRef<HTMLDivElement>(null);
   const dot = useRef<HTMLSpanElement>(null);
-  const mini = useRef<HTMLCanvasElement>(null);
-  const region = useRef<Frame | null>(null);
   const [showPages,setShowPages] = useState(false);
   const screen = () => {
     const l=layer.current!;
@@ -61,9 +58,9 @@ export default function ClassTools({ layer, boardId, shapes, scale, onViewChange
   function center(frame:Frame) {
     return { x:frame.x+frame.width/2, y:frame.y+frame.height/2 };
   }
-  function focus(frame:Frame, fit=true) {
+  function focus(frame:Frame) {
     const l=layer.current!;
-    const z=fit? Math.max(.01,Math.min(2,Math.floor(100*Math.min((l.width()-36)/frame.width,(l.height()-130)/frame.height))/100)):scale;
+    const z=Math.max(.01,Math.min(2,Math.floor(100*Math.min((l.width()-36)/frame.width,(l.height()-130)/frame.height))/100));
     const p=center(frame);
     onViewChange({x:l.width()/2-p.x*z,y:l.height()/2-p.y*z+20}, z);
     setOpen(false);
@@ -209,33 +206,6 @@ export default function ClassTools({ layer, boardId, shapes, scale, onViewChange
     const id=requestAnimationFrame(()=>drawThumbnails());
     return ()=>cancelAnimationFrame(id);
   },[open,showPages,pages,shapes,scale]);
-  // O minimapa captura o conteúdo quando o quadro muda e redesenha a área visível periodicamente.
-  const minimap = useRef<{bounds:Frame; image:HTMLCanvasElement} | null>(null);
-  const captureMap = useEffectEvent(()=>withFullLayer(()=>{
-    const l=layer.current;
-    if(!l)return;
-    const bounds=mountedBounds();
-    minimap.current={bounds,image:preview(l,bounds,348,196)};
-  }));
-  const drawMap = useEffectEvent(()=>{
-    const ctx=mini.current?.getContext("2d"), captured=minimap.current;
-    if(!ctx || !captured || !layer.current)return;
-    const b=captured.bounds, v=screen();
-    const x=Math.min(b.x,v.x),y=Math.min(b.y,v.y);
-    const k=Math.min(174/(Math.max(b.x+b.width,v.x+v.width)-x),98/(Math.max(b.y+b.height,v.y+v.height)-y));
-    region.current={x,y,width:174/k,height:98/k};
-    ctx.clearRect(0,0,174,98);
-    ctx.drawImage(captured.image,(b.x-x)*k,(b.y-y)*k,b.width*k,b.height*k);
-    ctx.strokeStyle="#2f86ed";
-    ctx.strokeRect((v.x-x)*k,(v.y-y)*k,v.width*k,v.height*k);
-  });
-  useEffect(()=>{
-    if(!map || active)return;
-    minimap.current=null;
-    const init=requestAnimationFrame(()=>{captureMap();drawMap();});
-    const timer=setInterval(()=>drawMap(),500);
-    return ()=>{clearInterval(timer);cancelAnimationFrame(init);};
-  },[map,shapes,scale,active]);
   async function pdf(all:boolean) {
     onClear(); setOpen(false);
     try {
@@ -280,17 +250,11 @@ export default function ClassTools({ layer, boardId, shapes, scale, onViewChange
     <div className="lesson" ref={panel} onKeyDown={e=>{
       if (open || active || e.target !== trigger.current) e.stopPropagation();
     }}>
-      {map && !present && !laser && <canvas ref={mini} className="lesson-map" width={174} height={98} aria-label="Minimapa" onClick={e=>{
-        const r=region.current;
-        if(!r)return;
-        focus({x:r.x+r.width*e.nativeEvent.offsetX/174,y:r.y+r.height*e.nativeEvent.offsetY/98,width:0,height:0},false);
-      }}/>}
       {open && <div className="lesson-panel" role="region" aria-label="Tools">
         <header><strong>Tools</strong><button aria-label="Fechar recursos" onClick={()=>{setOpen(false);trigger.current?.focus();}}>×</button></header>
         <div className="lesson-grid">
           <button onClick={()=>focus(content())}>Enquadrar tudo</button>
           <button onClick={()=>{onViewChange({x:0,y:0},1);setOpen(false);}}>Voltar à origem</button>
-          <button aria-pressed={map} onClick={()=>{setMap(!map);setOpen(false);}}>Minimapa</button>
           <button onClick={()=>{onClear();setLaser(true);setOpen(false);}}>Ponteiro laser</button>
           {(["Cortina","Holofote"] as const).map(name=><button key={name} onClick={()=>{onClear();setShade(name);setOpen(false);}}>{name}</button>)}
         </div>

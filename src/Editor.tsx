@@ -5,7 +5,7 @@ import { SelectionMenu, type SelectionAction } from "./components/SelectionMenu"
 import Objects, { objectName } from "./components/Objects";
 import SaveTime from "./components/Toolbar/SaveTime";
 import ClassTools from "./components/ClassTools";
-import { fitNote, includeNoteParts, NOTE_PROMPT, regroup, stickyNotes } from "./utils/stickyNotes";
+import { includeNoteParts, layoutNote, type NotePatch, NOTE_PROMPT, regroup, stickyNotes } from "./utils/stickyNotes";
 import { transformTarget, duplicateShapes, expandSelection } from "./utils/connectors";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
@@ -118,7 +118,7 @@ const instructions: Record<Tool, string> = {
   marker: "Arraste para destacar uma área da lousa.",
   erase: "Arraste para apagar partes dos traços. Use Delete para apagar um traço selecionado.",
   rectangle: "Clique e arraste para desenhar um retângulo.",
-  circle: "Clique no centro e arraste para definir o raio do círculo.",
+  circle: "Arraste de um canto ao outro para desenhar um círculo.",
   line: "Clique e arraste para desenhar uma linha.",
   arrow: "Clique e arraste do início até a ponta da seta.",
   text: "Clique no quadro e digite. Enter confirma e Esc cancela.",
@@ -301,9 +301,9 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
   const note = tool === "select" && chosen.length === 2 ? stickyNotes(chosen).get(chosen[0].id) : undefined;
   const grouped = !note && chosen.some((shape) => shape.groupId);
 
-  function changeNote(patch: ElementStyle & { width?: number; checklist?: boolean }) {
+  function changeNote(patch: NotePatch) {
     if (!note || disabled || note.paper.locked || note.label.locked) return;
-    const { width, fillColor, checklist, ...style } = patch;
+    const { width, height, noteShape, fillColor, checklist, ...style } = patch;
     const list = checklist && (note.placeholder
       ? { text: note.label.text === "☐" ? NOTE_PROMPT : "☐", marks: [] }
       : formatList("Digit9", note.label.text, note.label.marks ?? [], 0, note.label.text.length));
@@ -311,16 +311,16 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
       setImageError("A lista excederia o limite de 500 caracteres. Reduza o texto da nota.");
       return;
     }
-    const label = {
-      ...note.label, ...style,
-      ...(width && { width: width - 2 * (note.label.x - note.paper.x) }),
-      ...(list && { text: list.text, marks: list.marks }),
-    };
-    const paper = fitNote({
+    const { paper, label } = layoutNote({
       ...note.paper,
       ...(width && { width }),
+      ...(height && { minHeight: height }),
+      ...(noteShape && { noteShape: noteShape === "rect" ? undefined : noteShape }),
       ...(fillColor && { fillColor, color: fillColor, noFill: false }),
-    }, label);
+    }, {
+      ...note.label, ...style,
+      ...(list && { text: list.text, marks: list.marks }),
+    });
     if (note.placeholder) paper.sticky = "placeholder";
     board.setShapes(current => transformTarget(
       transformTarget(current, label.id, () => label), paper.id, () => paper,
@@ -506,8 +506,8 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
     const note = stickyNotes(board.shapes).get(id);
     if (note) {
       if (note.paper.locked || note.label.locked || (note.placeholder && (!text || text === "☐"))) return;
-      const label = { ...note.label, text: text || NOTE_PROMPT, marks, bold: bold ?? note.label.bold };
-      const paper = fitNote(note.paper, label);
+      const { paper, label } = layoutNote(note.paper,
+        { ...note.label, text: text || NOTE_PROMPT, marks, bold: bold ?? note.label.bold });
       if (!text) paper.sticky = "placeholder";
       board.setShapes(current => transformTarget(
         transformTarget(current, id, () => label), paper.id, () => paper,

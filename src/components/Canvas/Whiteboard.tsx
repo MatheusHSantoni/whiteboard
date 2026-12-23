@@ -1,3 +1,4 @@
+import Rulers from "./Rulers";
 import { align, type Alignment } from "./alignment";
 import { recognizeStroke } from "./recognizeStroke";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
@@ -697,6 +698,7 @@ export default function Whiteboard({
           {marquee && <Rect {...marquee} fill="#2563eb25" stroke="#2563eb" strokeScaleEnabled={false} listening={false} />}
         </Layer>
       </Stage>
+      <Rulers {...dimensions} x={offset.x} y={offset.y} scale={scale} dark={surface.dark} />
       {gesture && guides.x !== undefined && <div style={{position:"absolute",pointerEvents:"none",insetBlock:0,left:offset.x+guides.x*scale,borderLeft:"1px dashed #e44585"}} />}
       {gesture && guides.y !== undefined && <div style={{position:"absolute",pointerEvents:"none",insetInline:0,top:offset.y+guides.y*scale,borderTop:"1px dashed #e44585"}} />}
       {textPosition && (

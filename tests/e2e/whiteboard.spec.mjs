@@ -456,7 +456,7 @@ test("desenha, salva e seleciona um círculo após recarregar", async ({ page })
   await page.keyboard.press("Alt+c");
   const fillMenu = page.getByLabel("Preenchimento", { exact: true });
   const fill = page.getByLabel("Cor do preenchimento");
-  await drag(page, canvas, { x: 100, y: 100 }, { x: 130, y: 140 });
+  await drag(page, canvas, { x: 50, y: 50 }, { x: 150, y: 150 });
   await expect.poll(() => page.evaluate(savedShapes)).toEqual([
     expect.objectContaining({ type: "circle", noFill: true }),
   ]);
@@ -578,7 +578,7 @@ test("seleciona formas sem preenchimento pelo interior e setas perto do traço",
   await page.keyboard.press("Alt+s");
   await drag(page, canvas, { x: 40, y: 50 }, { x: 100, y: 100 });
   await page.keyboard.press("Alt+c");
-  await drag(page, canvas, { x: 160, y: 75 }, { x: 185, y: 75 });
+  await drag(page, canvas, { x: 135, y: 50 }, { x: 185, y: 100 });
   await page.keyboard.press("Alt+a");
   await drag(page, canvas, { x: 220, y: 75 }, { x: 300, y: 75 });
 
@@ -610,7 +610,7 @@ test("seleciona por arraste, alterna com Shift e move e apaga o conjunto", async
   await page.keyboard.press("Alt+s");
   await drag(page, canvas, { x: 40, y: 50 }, { x: 90, y: 90 });
   await page.keyboard.press("Alt+c");
-  await drag(page, canvas, { x: 155, y: 75 }, { x: 177, y: 75 });
+  await drag(page, canvas, { x: 133, y: 53 }, { x: 177, y: 97 });
 
   await page.keyboard.press("Alt+v");
   await drag(page, canvas, { x: 200, y: 120 }, { x: 20, y: 25 });
@@ -871,7 +871,7 @@ test("copia e cola elementos selecionados com Ctrl C e Ctrl V", async ({ page })
   await page.keyboard.press("Alt+s");
   await drag(page, canvas, { x: 40, y: 50 }, { x: 90, y: 90 });
   await page.keyboard.press("Alt+c");
-  await drag(page, canvas, { x: 155, y: 75 }, { x: 177, y: 75 });
+  await drag(page, canvas, { x: 133, y: 53 }, { x: 177, y: 97 });
   await page.keyboard.press("Alt+v");
   await drag(page, canvas, { x: 200, y: 120 }, { x: 20, y: 25 });
 

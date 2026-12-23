@@ -405,22 +405,6 @@ export default function Toolbar({
                 strokeLinejoin="round"><path d={path} /></svg>
             </button>)}
           </div>
-          {(["width", "height"] as const).map(side => {
-            const value = Math.round(note.paper[side]);
-            return <label className="draw-setting" key={side}>{side === "width" ? "Largura" : "Altura"}
-              <input aria-label={(side === "width" ? "Largura" : "Altura") + " da nota"} type="number"
-                key={note.paper.id + ":" + value} defaultValue={value} min={side === "width" ? 100 : 96} max={2048} step={1}
-                onKeyDown={event => {
-                  if (event.key === "Enter") event.currentTarget.blur();
-                  if (event.key === "Escape") event.currentTarget.value = String(value);
-                }}
-                onBlur={event => {
-                  const size = event.target.valueAsNumber;
-                  if (event.target.validity.valid && Number.isFinite(size) && size !== value) onNoteChange({ [side]: size });
-                  else event.target.value = String(value);
-                }}/> px
-            </label>;
-          })}
           <button type="button" onClick={() => onNoteChange({ checklist: true })}
             aria-pressed={/^[☐☑]( |$)/m.test(note.label.text)}>Lista de tarefas</button>
           <button type="button" onClick={onDuplicate}>Duplicar nota</button>

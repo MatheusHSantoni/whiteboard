@@ -5,6 +5,7 @@ import { SelectionMenu, type SelectionAction } from "./components/SelectionMenu"
 import Objects, { objectName } from "./components/Objects";
 import SaveTime from "./components/Toolbar/SaveTime";
 import ClassTools from "./components/ClassTools";
+import type { NoteFrame } from "./components/Shapes/BoardShape";
 import { includeNoteParts, layoutNote, type NotePatch, NOTE_PROMPT, regroup, stickyNotes } from "./utils/stickyNotes";
 import { transformTarget, duplicateShapes, expandSelection } from "./utils/connectors";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
@@ -303,7 +304,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
 
   function changeNote(patch: NotePatch) {
     if (!note || disabled || note.paper.locked || note.label.locked) return;
-    const { width, height, noteShape, fillColor, checklist, ...style } = patch;
+    const { noteShape, fillColor, checklist, ...style } = patch;
     const list = checklist && (note.placeholder
       ? { text: note.label.text === "☐" ? NOTE_PROMPT : "☐", marks: [] }
       : formatList("Digit9", note.label.text, note.label.marks ?? [], 0, note.label.text.length));
@@ -313,8 +314,6 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
     }
     const { paper, label } = layoutNote({
       ...note.paper,
-      ...(width && { width }),
-      ...(height && { minHeight: height }),
       ...(noteShape && { noteShape: noteShape === "rect" ? undefined : noteShape }),
       ...(fillColor && { fillColor, color: fillColor, noFill: false }),
     }, {
@@ -322,6 +321,22 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
       ...(list && { text: list.text, marks: list.marks }),
     });
     if (note.placeholder) paper.sticky = "placeholder";
+    board.setShapes(current => transformTarget(
+      transformTarget(current, label.id, () => label), paper.id, () => paper,
+    ));
+  }
+
+  // As alças da nota mudam o papel; o texto acompanha o deslocamento e se reorganiza na nova largura.
+  function resizeNote(id: string, frame: NoteFrame) {
+    if (disabled) return;
+    const target = stickyNotes(board.shapes).get(id);
+    if (!target || target.paper.locked || target.label.locked) return;
+    const dx = frame.x - target.paper.x, dy = frame.y - target.paper.y;
+    const { paper, label } = layoutNote(
+      { ...target.paper, x: frame.x, y: frame.y, width: frame.width, minHeight: frame.height },
+      { ...target.label, x: target.label.x + dx, y: target.label.y + dy },
+    );
+    if (target.placeholder) paper.sticky = "placeholder";
     board.setShapes(current => transformTarget(
       transformTarget(current, label.id, () => label), paper.id, () => paper,
     ));
@@ -883,6 +898,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
             onImageResize={changeImageSize}
             onResize={changeShapeSize}
             onTextResize={changeTextSize}
+            onNoteResize={resizeNote}
             onArrowBend={changeArrowBend}
             onConnectorEnd={changeConnectorEnd}
           />

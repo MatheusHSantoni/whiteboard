@@ -8,7 +8,7 @@ import type { KonvaEventObject } from "konva/lib/Node";
 import { Circle, Group, Layer, Rect, Stage } from "react-konva/lib/ReactKonvaCore.js";
 import { expandSelection, isConnector, moveConnectedShapes, type ConnectorEndpoint } from "../../utils/connectors";
 import { findMarkedText } from "../../utils/markerAttachment";
-import BoardShape from "../Shapes/BoardShape";
+import BoardShape, { type NoteFrame } from "../Shapes/BoardShape";
 import InlineTextEditor from "./InlineTextEditor";
 import { inViewport, viewportBounds } from "./viewport";
 import { createDrawing, DEFAULT_FONT_SIZE, DEFAULT_TEXT_WIDTH, FONTS, MAX_STROKE_POINTS, type FreehandTool, type TextGeometry, type TextMark, type DrawingTool, type ElementStyle, type Point, type Shape, type Tool } from "../../types/shapes";
@@ -104,6 +104,7 @@ type WhiteboardProps = {
   onImageResize: (id: string, width: number, height: number) => void;
   onResize: (id: string, point: Point) => void;
   onTextResize: (id: string, geometry: TextGeometry) => void;
+  onNoteResize: (id: string, frame: NoteFrame) => void;
   onConnectorEnd: (id: string, end: ConnectorEndpoint, point: Point, target?: string) => void;
   onArrowBend: (id: string, bend: Point) => void;
 };
@@ -137,7 +138,7 @@ function selectionBounds(start: Point, end: Point) {
 export default function Whiteboard({
   loading, onDraftChange, onRotate, eraseWhole, recognizeShapes, penOnly, viewKey, exportingPng, onAddMany,
   layer, tool, drawingStyle, strokeWidth, scale, offset, onViewChange, alignment, surface, showGrid, onErase, selectedIds, onSelect,
-  shapes, disabled, onAdd, onTextEdit, onMove, onImageResize, onResize, onTextResize, onArrowBend, onConnectorEnd,
+  shapes, disabled, onAdd, onTextEdit, onMove, onImageResize, onResize, onTextResize, onNoteResize, onArrowBend, onConnectorEnd,
 }: WhiteboardProps) {
   const container = useRef<HTMLDivElement>(null);
   const [panning, setPanning] = useState(false);
@@ -528,6 +529,9 @@ export default function Whiteboard({
     : shapes;
   const marquee = gesture?.type === "marquee" ? selectionBounds(gesture.start, gesture.current) : null;
   const selected = new Set(!disabled && tool === "select" ? selectedIds : []);
+  const selectedNote = selected.size === 2 ? notes.get(selectedIds[0]) : undefined;
+  const resizableNote = selectedNote && selected.has(selectedNote.paper.id) && selected.has(selectedNote.label.id) &&
+    !selectedNote.paper.locked && !selectedNote.label.locked && !textPosition ? selectedNote.paper.id : undefined;
   const viewport = viewportBounds(offset, scale, dimensions);
   const paper = pendingNote ?? (textPosition?.id ? notes.get(textPosition.id)?.paper : undefined);
   const draft = paper && textPosition ? { ...paper,
@@ -664,6 +668,7 @@ export default function Whiteboard({
               onResize={onResize}
               onRotate={onRotate}
               onTextResize={onTextResize}
+              onNoteResize={shape.id === resizableNote ? onNoteResize : undefined}
               onArrowBend={onArrowBend}
               onConnectorPreview={(point, fixed) => {
                 const snap = point && snapConnectorPoint(point);

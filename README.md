@@ -40,7 +40,7 @@ A lista completa fica em **Ações do quadro → Ajuda e personalização**, ond
 - **Ctrl + A** seleciona tudo, **Ctrl + D** duplica, **Ctrl + G** agrupa e **Ctrl + Shift + G** desagrupa. **Ctrl + C** e **Ctrl + V** copiam e colam elementos.
 - **Ctrl + Z** desfaz e **Ctrl + Y** ou **Ctrl + Shift + Z** refaz.
 - O botão direito abre as opções de alinhamento e ordem. A alça de rotação gira o elemento, e Shift ao redimensionar mantém a proporção.
-- Textos têm cor, fonte, tamanho, negrito e formatação por trecho (cor e marca-texto). Notas podem virar lista de tarefas e ter formato (retângulo, arredondado, oval ou balão), largura e altura livres em **Opções da nota**.
+- Textos têm cor, fonte, tamanho, negrito e formatação por trecho (cor e marca-texto). Notas podem virar lista de tarefas e ter formato (retângulo, arredondado, oval ou balão) em **Opções da nota**. Selecione a nota e puxe as laterais ou os cantos para mudar largura e altura.
 - **Inserir imagem** aceita PNG, JPEG ou WebP de até 5 MB. Em **Objetos e camadas** é possível recortar imagens, bloquear e ordenar elementos.
 - **F** liga o modo foco e **Esc** sai dele. O botão de tema alterna o fundo claro e escuro, que também vale para a exportação PNG.
 

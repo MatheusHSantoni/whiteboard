@@ -38,10 +38,10 @@ test("no celular, a nota permite digitar com as opções recolhidas", async ({ p
   await expect(page.locator(".note-settings")).toBeHidden();
   await editor.press("Enter");
   await toggle.click();
-  await expect(page.getByLabel("Largura da nota")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Formato Oval" })).toBeVisible();
 });
 
-test("Tools não oferece Plano de aula e a nota muda de formato e tamanho", async ({ page }) => {
+test("Tools não oferece Plano de aula e a nota muda de formato", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Tools", exact: true }).click();
   const panel = page.getByRole("region", { name: "Tools" });
@@ -54,14 +54,7 @@ test("Tools não oferece Plano de aula e a nota muda de formato e tamanho", asyn
   await editor.press("Enter");
   await page.getByRole("button", { name: "Formato Oval" }).click();
   await expect(page.getByRole("button", { name: "Formato Oval" })).toHaveAttribute("aria-pressed", "true");
-  const height = page.getByLabel("Altura da nota");
-  await height.fill("320");
-  await height.press("Enter");
-  await expect(page.getByLabel("Altura da nota")).toHaveValue("320");
-  const width = page.getByLabel("Largura da nota");
-  await width.fill("400");
-  await width.press("Enter");
-  await expect(page.getByLabel("Largura da nota")).toHaveValue("400");
   await page.getByRole("button", { name: "Formato Balão" }).click();
-  await expect(page.getByLabel("Altura da nota")).toHaveValue("320");
+  await expect(page.getByRole("button", { name: "Formato Balão" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("Largura da nota")).toHaveCount(0);
 });

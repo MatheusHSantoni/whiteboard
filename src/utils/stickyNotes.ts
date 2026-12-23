@@ -5,7 +5,7 @@ type Paper = Extract<Shape, { type: "rectangle" }>;
 type Label = Extract<Shape, { type: "text" }>;
 export type StickyNote = { paper: Paper; label: Label; placeholder: boolean };
 export const NOTE_PROMPT = "Minha nota";
-export type NotePatch = ElementStyle & { width?: number; height?: number; noteShape?: NoteShape; checklist?: boolean };
+export type NotePatch = ElementStyle & { noteShape?: NoteShape; checklist?: boolean };
 
 // Antes do campo sticky, apenas a geometria e a paleta distinguiam os dois modelos.
 export function stickyNotes(shapes: Shape[]) {

@@ -17,6 +17,26 @@ import { textCharacterStyle } from "./textCharacterStyle";
 import { toggleChecklistItem } from "../../utils/checklist";
 
 const textHandles = ["top-left", "top-right", "bottom-left", "bottom-right", "left", "right"] as const;
+const noteHandles = ["top-left", "top", "top-right", "right", "bottom-right", "bottom", "bottom-left", "left"] as const;
+type NoteHandle = typeof noteHandles[number];
+export type NoteFrame = Point & { width: number; height: number };
+const MIN_NOTE_WIDTH = 100, MIN_NOTE_HEIGHT = 96;
+
+// Redimensiona pelo lado puxado, mantendo fixo o lado oposto, no eixo da nota girada.
+function resizeNoteFrame(frame: NoteFrame & { rotation?: number }, handle: NoteHandle, delta: Point): NoteFrame {
+  const radians = (frame.rotation ?? 0) * Math.PI / 180;
+  const cos = Math.cos(radians), sin = Math.sin(radians);
+  const dx = delta.x * cos + delta.y * sin, dy = delta.y * cos - delta.x * sin;
+  let width = frame.width, height = frame.height, lx = 0, ly = 0;
+  if (handle.includes("right")) width = Math.max(MIN_NOTE_WIDTH, frame.width + dx);
+  if (handle.includes("left")) { width = Math.max(MIN_NOTE_WIDTH, frame.width - dx); lx = frame.width - width; }
+  if (handle.includes("bottom")) height = Math.max(MIN_NOTE_HEIGHT, frame.height + dy);
+  if (handle.includes("top")) { height = Math.max(MIN_NOTE_HEIGHT, frame.height - dy); ly = frame.height - height; }
+  return {
+    x: Math.round(frame.x + lx * cos - ly * sin), y: Math.round(frame.y + lx * sin + ly * cos),
+    width: Math.round(width), height: Math.round(height),
+  };
+}
 
 type TextResizeGesture = {
   shape: Extract<Shape, { type: "text" }>;
@@ -36,6 +56,8 @@ type BoardShapeProps = {
   onResize?: (id: string, point: Point) => void;
   onRotate?: (id: string, degrees: number) => void;
   onTextResize?: (id: string, geometry: TextGeometry) => void;
+  /** Presente só no papel da nota adesiva selecionada: mostra as alças de tamanho. */
+  onNoteResize?: (id: string, frame: NoteFrame) => void;
   onConnectorPreview?: (point: Point | undefined, fixed?: Point) => Point | undefined;
   onConnectorEnd?: (id: string, endpoint: ConnectorEndpoint, point: Point) => void;
   onArrowBend?: (id: string, bend: Point) => void;
@@ -44,8 +66,10 @@ type BoardShapeProps = {
 
 function BoardShape({
   shape: savedShape, selectionMode, showHandles, dark, scale = 1, preview, onImageResize, onResize, onRotate,
-  onTextResize, onArrowBend, onConnectorPreview, onConnectorEnd, onChecklistChange,
+  onTextResize, onNoteResize, onArrowBend, onConnectorPreview, onConnectorEnd, onChecklistChange,
 }: BoardShapeProps) {
+  const [dragNote, setDragNote] = useState<NoteFrame>();
+  const noteGesture = useRef<{ handle: NoteHandle; origin: Point } | null>(null);
   const [dragSize, setDragSize] = useState<Point>();
   const [angle, setAngle] = useState<number>();
   function resizePointFor(point: Point, proportional: boolean) {
@@ -59,6 +83,7 @@ function BoardShape({
   const textGesture = useRef<TextResizeGesture | null>(null);
   const [textHeight, setTextHeight] = useState(0);
   const shape = savedShape.type === "text" && dragText ? { ...savedShape, ...dragText } :
+    savedShape.type === "rectangle" && dragNote ? { ...savedShape, ...dragNote } :
     dragSize ? resizeShape(savedShape, dragSize) : savedShape;
   const stroke = shape.color ?? (dark ? "#dae5f5" : DEFAULT_DRAWING_COLOR);
   const selectionColor = dark ? "#b9aaff" : "#2563eb";
@@ -289,6 +314,74 @@ function BoardShape({
           />
         </Group>
       )}
+      {onNoteResize && savedShape.type === "rectangle" && shape.type === "rectangle" && (
+        <Group x={shape.x} y={shape.y} rotation={angle ?? shape.rotation}>
+          {noteHandles.map((handle) => {
+            const vertical = handle === "left" || handle === "right";
+            const horizontal = handle === "top" || handle === "bottom";
+            const width = (vertical ? 8 : horizontal ? 18 : 10) / scale;
+            const height = (vertical ? 18 : horizontal ? 8 : 10) / scale;
+            const hit = 22 / scale;
+            const frameOf = (point: Point | null | undefined) => {
+              const gesture = noteGesture.current;
+              if (!gesture || !point) return;
+              return resizeNoteFrame(savedShape, gesture.handle,
+                { x: point.x - gesture.origin.x, y: point.y - gesture.origin.y });
+            };
+            return (
+              <Rect
+                key={handle}
+                name={`note-resize-${handle}`}
+                x={handle.includes("left") ? 0 : handle.includes("right") ? shape.width : shape.width / 2}
+                y={handle.includes("top") ? 0 : handle.includes("bottom") ? shape.height : shape.height / 2}
+                width={width}
+                height={height}
+                offsetX={width / 2}
+                offsetY={height / 2}
+                cornerRadius={(vertical || horizontal ? 4 : 2) / scale}
+                fill={selectionColor}
+                stroke={dark ? "#33244e" : "#fff"}
+                strokeWidth={2 / scale}
+                hitStrokeWidth={0}
+                hitFunc={(context, node) => {
+                  context.beginPath();
+                  context.rect((width - Math.max(hit, width)) / 2, (height - Math.max(hit, height)) / 2,
+                    Math.max(hit, width), Math.max(hit, height));
+                  context.closePath();
+                  context.fillStrokeShape(node);
+                }}
+                draggable
+                dragBoundFunc={function () { return this.getAbsolutePosition(); }}
+                onMouseEnter={(event) => {
+                  const container = event.target.getStage()?.container();
+                  if (container) container.style.cursor = vertical ? "ew-resize" : horizontal ? "ns-resize"
+                    : handle === "top-left" || handle === "bottom-right" ? "nwse-resize" : "nesw-resize";
+                }}
+                onMouseLeave={(event) => {
+                  const container = event.target.getStage()?.container();
+                  if (container) container.style.cursor = "";
+                }}
+                onPointerDown={(event) => {
+                  event.cancelBubble = true;
+                  const origin = event.target.getLayer()?.getRelativePointerPosition();
+                  noteGesture.current = origin && event.evt.button === 0 ? { handle, origin } : null;
+                }}
+                onPointerCancel={() => {
+                  noteGesture.current = null;
+                  setDragNote(undefined);
+                }}
+                onDragMove={(event) => setDragNote(frameOf(event.target.getLayer()?.getRelativePointerPosition()))}
+                onDragEnd={(event) => {
+                  const frame = frameOf(event.target.getLayer()?.getRelativePointerPosition());
+                  noteGesture.current = null;
+                  setDragNote(undefined);
+                  if (frame && event.evt.type !== "touchcancel") onNoteResize(savedShape.id, frame);
+                }}
+              />
+            );
+          })}
+        </Group>
+      )}
       {showHandles && onTextResize && savedShape.type === "text" && shape.type === "text" && textHeight > 0 && (
         <Group x={shape.x} y={shape.y} rotation={angle ?? shape.rotation}>
           {textHandles.map((handle) => {
@@ -354,5 +447,5 @@ function BoardShape({
 // Os callbacks de edição são estáveis ou só usados com alças; por isso não entram na comparação.
 // Elementos com alças sempre renderizam para acompanhar os gestos de redimensionamento.
 export default memo(BoardShape, (a,b) =>
-  a.shape === b.shape && !a.showHandles && !b.showHandles && !a.onChecklistChange === !b.onChecklistChange &&
+  a.shape === b.shape && !a.showHandles && !b.showHandles && !a.onNoteResize && !b.onNoteResize && !a.onChecklistChange === !b.onChecklistChange &&
   a.selectionMode === b.selectionMode && a.preview === b.preview && a.dark === b.dark && a.scale === b.scale);

@@ -121,6 +121,33 @@ test("Alt+N preserva texto digitado igual à dica e permite arrastar e cancelar"
   await expect(input).toHaveValue("Minha nota");
 });
 
+test("puxa as laterais da nota selecionada para mudar largura e altura", async ({ page }) => {
+  await page.goto("/");
+  const canvas = page.locator(".board-stage canvas").first();
+  await canvas.waitFor();
+  const input = page.getByLabel("Texto do elemento");
+  await page.keyboard.press("Alt+n");
+  await canvas.click({ position: { x: 350, y: 200 } });
+  await input.fill("Nota");
+  await input.press("Enter");
+  await page.keyboard.press("Alt+v");
+  await drag(page, canvas, { x: 300, y: 150 }, { x: 600, y: 330 });
+  await expect(page.getByRole("button", { name: "Formato Oval" })).toBeVisible();
+  const paper = async () => (await page.evaluate(savedShapes)).find(shape => shape.type === "rectangle");
+  const { height } = await paper();
+  // Lateral direita: só a largura muda.
+  await drag(page, canvas, { x: 570, y: 200 + height / 2 }, { x: 670, y: 200 + height / 2 });
+  await expect.poll(async () => (await paper()).width).toBe(320);
+  // Base: a nota fica mais alta do que o texto pede.
+  await drag(page, canvas, { x: 510, y: 200 + height }, { x: 510, y: 360 });
+  await expect.poll(async () => (await paper()).height).toBe(160);
+  // Lateral esquerda: a borda direita fica no lugar.
+  await drag(page, canvas, { x: 350, y: 280 }, { x: 400, y: 280 });
+  await expect.poll(paper).toMatchObject({ x: 400, width: 270 });
+  await expect.poll(async () => (await page.evaluate(savedShapes)).find(shape => shape.type === "text"))
+    .toMatchObject({ x: 412, width: 246 });
+});
+
 function savedShapes() {
   return new Promise((resolve, reject) => {
     const open = globalThis.indexedDB.open("whiteboard");

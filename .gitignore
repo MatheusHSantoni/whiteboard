@@ -5,3 +5,8 @@ test-results/
 playwright-report/
 
 /whiteboard.sqlite*
+/bboard.sqlite*
+.env
+.env.*
+!.env.example
+*.log

@@ -1,6 +1,6 @@
-# Whiteboard
+# Bboard
 
-Quadro branco digital para aulas e reuniões: formas, setas conectáveis, lápis, marca-texto, textos formatados, notas adesivas, imagens e PDFs. Feito com React, TypeScript, Vite e React Konva. Funciona no navegador (IndexedDB, inclusive offline) ou com um servidor próprio (SQLite) para acessar os quadros de outros computadores.
+Editor visual digital para aulas e reuniões: formas, setas conectáveis, lápis, marca-texto, textos formatados, notas adesivas, imagens e PDFs. Feito com React, TypeScript, Vite e React Konva. Funciona no navegador (IndexedDB, inclusive offline) ou com um servidor próprio (SQLite) para acessar os quadros de outros computadores.
 
 ## Executar
 
@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Abra http://127.0.0.1:5173. Use sempre o mesmo endereço, porta e perfil do navegador: os quadros locais pertencem a essa origem.
+Abra http://127.0.0.1:5173. No PowerShell, se a política de scripts bloquear o npm, substitua `npm` por `npm.cmd`. Use sempre o mesmo endereço, porta e perfil do navegador: os quadros locais pertencem a essa origem.
 
 ## Usar o quadro
 
@@ -31,8 +31,8 @@ A lista completa fica em **Ações do quadro → Ajuda e personalização**, ond
 - As réguas superior e esquerda indicam coordenadas em unidades da lousa. A escala acompanha o zoom e o deslocamento. Elas não aparecem nas exportações.
 - Gire a roda do mouse sobre o quadro para ampliar ou reduzir: o ponto sob o cursor fica fixo e, no trackpad, o zoom é contínuo.
 - Os botões **−** e **+** e os atalhos **Ctrl + =** / **Ctrl + −** mudam o zoom em passos de 25% mantendo o centro da tela. Clique na porcentagem para voltar a 100%. O zoom vai de 1% a 500%.
-- Para mover a visualização, use a ferramenta **Mão** ou segure **Ctrl** e arraste. Em telas sensíveis ao toque, use a pinça.
-- Zoom, posição, fundo e grade ficam salvos para cada quadro neste navegador.
+- Para mover a visualização, use a ferramenta **Mão** ou segure **Ctrl** e arraste. Em telas sensíveis ao toque, use dois dedos para ampliar, reduzir e mover a visualização. A rejeição da palma impede que toques avulsos desenhem, sem desativar a pinça.
+- Zoom, posição, cor de fundo e padrão (grade, linhas pautadas ou liso) ficam salvos para cada quadro neste navegador. As linhas pautadas acompanham o zoom, com espaçamento de 32 unidades e limite visual mínimo para legibilidade. Grade e linhas são guias de edição, não entram nas exportações.
 
 **Seleção e edição**
 
@@ -71,8 +71,8 @@ O servidor serve o build e salva os quadros em SQLite, protegido por usuário e 
 ```powershell
 npm ci
 npm run build
-$env:WHITEBOARD_USER = 'seu-usuario'
-$env:WHITEBOARD_PASSWORD = Read-Host 'Defina uma senha forte' -MaskInput
+$env:BBOARD_USER = 'seu-usuario'
+$env:BBOARD_PASSWORD = Read-Host 'Defina uma senha forte' -MaskInput
 npm start
 ```
 
@@ -82,8 +82,10 @@ Abra http://127.0.0.1:5173. Variáveis disponíveis:
 | --- | --- | --- |
 | `HOST` | `127.0.0.1` | Endereço de escuta. Fora do loopback o servidor avisa que a senha trafega sem criptografia. |
 | `PORT` | `5173` | Porta. É a mesma do `npm run dev`: não rode os dois ao mesmo tempo. |
-| `WHITEBOARD_DB` | `whiteboard.sqlite` | Caminho do banco. Use um local persistente e faça backup dele. |
+| `BBOARD_DB` | `bboard.sqlite` (ou `whiteboard.sqlite` existente) | Caminho do banco. Use um local persistente e faça backup dele. |
 | `TRUST_PROXY` | desligado | Com `1`, usa `X-Forwarded-For` para limitar tentativas de login por cliente e envia HSTS quando o proxy informa HTTPS. Ative somente atrás de um proxy reverso confiável. |
+
+As antigas variáveis `WHITEBOARD_USER`, `WHITEBOARD_PASSWORD` e `WHITEBOARD_DB` continuam aceitas como alternativa. Os identificadores internos do IndexedDB, das preferências e das sessões foram mantidos para preservar dados. Não renomeie o banco antigo sem fazer backup.
 
 Para acesso externo, mantenha uma única instância e publique-a atrás de um proxy reverso com **HTTPS**. Após 20 senhas erradas em um minuto, o endereço é bloqueado temporariamente.
 
@@ -107,3 +109,7 @@ npm run test:e2e
 ```
 
 Os testes unitários cobrem geometria, validação, histórico, biblioteca, backups e a API do servidor. Os testes de navegador cobrem desenho, edição, seleção, zoom, notas, PDF e recuperação após recarregar. O GitHub Actions executa todas as verificações em pushes e pull requests.
+
+## Auditoria técnica
+
+Veja [AUDITORIA.md](AUDITORIA.md) para as alterações, os testes e os cuidados de migração.

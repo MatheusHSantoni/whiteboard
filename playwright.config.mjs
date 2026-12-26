@@ -11,7 +11,10 @@ export default defineConfig({
   reporter: isCI ? [["github"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL,
-    channel: process.env.WHITEBOARD_BROWSER_CHANNEL,
+    channel: process.env.BBOARD_BROWSER_CHANNEL ?? process.env.WHITEBOARD_BROWSER_CHANNEL,
+    launchOptions: process.env.BBOARD_BROWSER_EXECUTABLE
+      ? { executablePath: process.env.BBOARD_BROWSER_EXECUTABLE }
+      : undefined,
     trace: "on-first-retry",
   },
   webServer: {

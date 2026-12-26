@@ -159,7 +159,7 @@ export function BoardManager({ board, disabled, onRefresh, auto }: {
             const url = URL.createObjectURL(blob);
             const link = document.createElement("a");
             link.href = url;
-            link.download = "whiteboard-" + new Date().toISOString().slice(0, 10) + ".json";
+            link.download = "bboard-" + new Date().toISOString().slice(0, 10) + ".json";
             link.click();
             setTimeout(() => URL.revokeObjectURL(url), 30000);
             return note.trim();
@@ -176,7 +176,7 @@ export function BoardManager({ board, disabled, onRefresh, auto }: {
           <small>Enquanto esta aba estiver aberta, o backup atualiza o arquivo escolhido e mantém neste navegador até três cópias, no máximo uma a cada 10 minutos. A lixeira fica de fora.</small>
           <button type="button" onClick={() => void run(async () => {
             if (auto.file) auto.setFile(undefined);
-            else auto.setFile(await picker.call(window, { suggestedName: "whiteboard-auto.json" }));
+            else auto.setFile(await picker.call(window, { suggestedName: "bboard-auto.json" }));
             auto.setStatus("");
           })}>{auto.file ? "Parar backup automático" : "Ativar backup automático"}</button>
           {auto.status && <small>{auto.status}</small>}

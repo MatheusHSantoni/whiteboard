@@ -1,3 +1,4 @@
+import Brand from "./Brand";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { starter } from "../utils/starters";
 import { Catalog } from "./Catalog";
@@ -62,7 +63,7 @@ export default function BoardLibrary({ server }: { server: boolean }) {
       setCreated(board);
       form.reset();
     } catch (failure) {
-      setError(failure instanceof SyntaxError ? "O arquivo não contém um quadro do Whiteboard." :
+      setError(failure instanceof SyntaxError ? "O arquivo não contém um quadro do Bboard." :
         failure instanceof Error ? failure.message : "Não foi possível criar o quadro.");
     } finally {
       setCreating(false);
@@ -187,7 +188,7 @@ export default function BoardLibrary({ server }: { server: boolean }) {
 
   return (
     <main className="app">
-      <h1>Whiteboard</h1>
+      <Brand library />
       {loading ? <p role="status">Carregando quadros…</p> : loadError ? (
         <div className="message">
           <p role="alert">Não foi possível carregar seus quadros.</p>

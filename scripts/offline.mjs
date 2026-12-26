@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 
-const files = ["index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png",
+const files = ["index.html", "manifest.webmanifest", "logo.png", "icon-192.png", "icon-512.png",
   ...readdirSync("dist/assets").sort().map(name => "assets/" + name)];
 const hash = createHash("sha256");
 for (const file of files) hash.update(file).update(readFileSync("dist/" + file));
 const urls = files.map(file => file === "index.html" ? "/" : "/" + file);
 const source = `
-const version = "whiteboard-shell-${hash.digest("hex")}";
+const version = "bboard-shell-${hash.digest("hex")}";
 const files = ${JSON.stringify(urls)};
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(version).then(cache =>
@@ -15,7 +15,7 @@ self.addEventListener("install", event => {
 });
 self.addEventListener("activate", event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys
-    .filter(key => key.startsWith("whiteboard-shell-") && key !== version)
+    .filter(key => (key.startsWith("bboard-shell-") || key.startsWith("whiteboard-shell-")) && key !== version)
     .map(key => caches.delete(key)))));
 });
 self.addEventListener("fetch", event => {

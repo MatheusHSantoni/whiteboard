@@ -1,5 +1,5 @@
 {
-  "name": "whiteboard",
+  "name": "bboard",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --strictPort",
     "build": "npm run typecheck && vite build && node scripts/offline.mjs",

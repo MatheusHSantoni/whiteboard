@@ -1,5 +1,5 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
-import { createReadStream, readFileSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { basename, extname, resolve } from "node:path";
 import process from "node:process";
@@ -9,16 +9,21 @@ import console from "node:console";
 import { URL } from "node:url";
 import { isShapeList } from "../src/types/shapes.ts";
 
-const { WHITEBOARD_USER, WHITEBOARD_PASSWORD, WHITEBOARD_DB, PORT, HOST, TRUST_PROXY } = process.env;
+const { PORT, HOST, TRUST_PROXY } = process.env;
+// Variáveis BBOARD_* são preferidas; instalações existentes continuam funcionando.
+const username = process.env.BBOARD_USER ?? process.env.WHITEBOARD_USER;
+const password = process.env.BBOARD_PASSWORD ?? process.env.WHITEBOARD_PASSWORD;
+const databasePath = process.env.BBOARD_DB ?? process.env.WHITEBOARD_DB ??
+  (existsSync("whiteboard.sqlite") ? "whiteboard.sqlite" : "bboard.sqlite");
 const trustProxy = TRUST_PROXY === "1";
-if (!WHITEBOARD_USER || WHITEBOARD_USER.includes(":") || !WHITEBOARD_PASSWORD) {
-  throw new Error("Defina WHITEBOARD_USER e WHITEBOARD_PASSWORD para iniciar o servidor.");
+if (!username || username.includes(":") || !password) {
+  throw new Error("Defina BBOARD_USER e BBOARD_PASSWORD para iniciar o servidor.");
 }
 
 const dist = resolve("dist");
 const index = readFileSync(resolve(dist, "index.html"), "utf8")
   .replace("</head>", '<meta name="whiteboard-storage" content="server"></head>');
-const db = new DatabaseSync(WHITEBOARD_DB || "whiteboard.sqlite");
+const db = new DatabaseSync(databasePath);
 db.exec(`
   CREATE TABLE IF NOT EXISTS boards (
     id TEXT PRIMARY KEY,
@@ -62,7 +67,7 @@ const update = db.prepare(
 );
 
 const hash = (value) => createHash("sha256").update(value).digest();
-const authorization = hash("Basic " + Buffer.from(WHITEBOARD_USER + ":" + WHITEBOARD_PASSWORD).toString("base64"));
+const authorization = hash("Basic " + Buffer.from(username + ":" + password).toString("base64"));
 const mime = {
   ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".svg": "image/svg+xml",
   ".png": "image/png", ".ico": "image/x-icon", ".webp": "image/webp",
@@ -124,7 +129,7 @@ async function api(request, response, { pathname: path, searchParams }) {
 
   if ((path === "/api/boards" && method === "POST") || (match && ["PUT","DELETE","PATCH"].includes(method))) {
     // The custom header prevents writes from cross-origin HTML forms.
-    if (request.headers["x-whiteboard"] !== "1") return json(response, 403, {});
+    if (request.headers["x-bboard"] !== "1" && request.headers["x-whiteboard"] !== "1") return json(response, 403, {});
     let data;
     try {
       data = await readJson(request);
@@ -224,10 +229,10 @@ const server = createServer(async (request, response) => {
       record.count++;
       if (failures.size >= 4096) failures.delete(failures.keys().next().value);
       failures.set(peer, record);
-      if (record.count === 20) console.warn("Whiteboard: endereço " + peer + " bloqueado por excesso de tentativas.");
-      console.warn("Whiteboard: autenticação recusada", new Date(now).toISOString());
+      if (record.count === 20) console.warn("Bboard: endereço " + peer + " bloqueado por excesso de tentativas.");
+      console.warn("Bboard: autenticação recusada", new Date(now).toISOString());
     }
-    response.writeHead(401, { "WWW-Authenticate": 'Basic realm="Whiteboard", charset="UTF-8"' });
+    response.writeHead(401, { "WWW-Authenticate": 'Basic realm="Bboard", charset="UTF-8"' });
     return response.end("Entre para acessar seus Boards.");
   }
 
@@ -247,15 +252,16 @@ const server = createServer(async (request, response) => {
     createReadStream(file).on("error", () => response.destroy()).pipe(response);
   } catch (error) {
     console.error(error);
-    json(response, 500, { error: "Não foi possível concluir a operação." });
+    if (!response.headersSent) json(response, 500, { error: "Não foi possível concluir a operação." });
+    else response.destroy();
   }
 });
 
 const host = HOST || "127.0.0.1";
 if (!["127.0.0.1", "::1", "localhost"].includes(host)) {
-  console.warn("Whiteboard: o servidor aceita conexões externas. A autenticação Basic envia a senha sem " +
+  console.warn("Bboard: o servidor aceita conexões externas. A autenticação Basic envia a senha sem " +
     "criptografia em HTTP; publique-o somente atrás de um proxy com TLS (HTTPS).");
 }
 server.listen(Number(PORT || 5173), host, () => {
-  console.log("Whiteboard disponível na porta " + server.address().port);
+  console.log("Bboard disponível na porta " + server.address().port);
 });

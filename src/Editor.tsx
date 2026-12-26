@@ -7,28 +7,28 @@ import SaveTime from "./components/Toolbar/SaveTime";
 import ClassTools from "./components/ClassTools";
 import type { NoteFrame } from "./components/Shapes/BoardShape";
 import { includeNoteParts, layoutNote, type NotePatch, NOTE_PROMPT, regroup, stickyNotes } from "./utils/stickyNotes";
-import { transformTarget, duplicateShapes, expandSelection } from "./utils/connectors";
+
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import type { Layer } from "konva/lib/Layer";
 import { useBoardTab } from "./hooks/useBoardTab";
 import { downloadBoardPng } from "./utils/boardPng";
-import { isConnector, moveConnectedShapes, setConnectorPoints, updateShapeTargets, type ConnectorEndpoint } from "./utils/connectors";
+import { duplicateShapes, expandSelection, transformTarget, isConnector, moveConnectedShapes, setConnectorPoints, updateShapeTargets, type ConnectorEndpoint } from "./utils/connectors";
 import { downloadBackup, type BoardStorage } from "./utils/boardLibrary";
-import Whiteboard from "./components/Canvas/Whiteboard";
+import BoardCanvas from "./components/Canvas/BoardCanvas";
+import BoardAppearance from "./components/BoardAppearance";
+import Brand from "./components/Brand";
+import { clampZoom, getBoardSurface, MAX_ZOOM, MIN_ZOOM, readViewSettings, round, stepZoom, WHEEL_ZOOM_BASE, zoomView, type BoardView } from "./utils/boardView";
 import Toolbar from "./components/Toolbar/Toolbar";
 import { readBoardImage } from "./utils/boardImage";
 import { eraseStroke } from "./utils/eraseStroke";
-import { useWhiteboard } from "./hooks/useWhiteboard";
-import { MAX_BACKUP_BYTES } from "./types/shapes";
+import { useBoard } from "./hooks/useBoard";
 import { formatList } from "./components/Canvas/textLists";
 import type { Alignment } from "./components/Canvas/alignment";
-import { DEFAULT_DRAWING_COLOR, isImportableBoard, isShapeList, MAX_STROKE_WIDTH, resizeShape, type FreehandTool, type ElementStyle, type Point, type Shape, type TextGeometry, type TextMark, type Tool } from "./types/shapes";
+import { DEFAULT_DRAWING_COLOR, isImportableBoard, isShapeList, MAX_BACKUP_BYTES, MAX_STROKE_WIDTH, resizeShape, type FreehandTool, type ElementStyle, type Point, type Shape, type TextGeometry, type TextMark, type Tool } from "./types/shapes";
 
 const BOARD_CLIPBOARD_TYPE = "application/x-whiteboard-shapes+json";
 const PASTE_OFFSET = 20;
-
-const BOARD_SURFACES = [[255, 255, 255], [248, 250, 252], [18, 18, 18]] as const;
 
 /**
  * As setas movem a seleção só com o foco no quadro ou fora de controles; em botões,
@@ -46,68 +46,6 @@ function closeBoardActions(button: HTMLButtonElement) {
   if (!menu) return;
   menu.open = false;
   menu.querySelector("summary")?.focus();
-}
-
-function getBoardSurface(percent: number) {
-  const [start, end] = percent <= 50 ? BOARD_SURFACES.slice(0, 2) : BOARD_SURFACES.slice(1);
-  const progress = (percent <= 50 ? percent : percent - 50) / 50;
-  const [r, g, b] = start.map((value, index) => Math.round(value + (end[index] - value) * progress));
-  const [red, green, blue] = [r, g, b].map((channel) => {
-    const srgb = channel / 255;
-    return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
-  });
-  return {
-    color: `rgb(${r}, ${g}, ${b})`,
-    dark: 0.2126 * red + 0.7152 * green + 0.0722 * blue <= 0.18,
-  };
-}
-
-const MIN_ZOOM = 1;
-const MAX_ZOOM = 500;
-const ZOOM_STEP = 25;
-/** Um clique da roda do mouse (deltaY ≈ 100) equivale a um passo de 25%. */
-const WHEEL_ZOOM_BASE = 1.25;
-
-type BoardView = { zoom: number; offset: Point };
-
-function round(value: number) {
-  return Math.round(value * 100) / 100 + 0;
-}
-
-function clampZoom(zoom: number) {
-  return round(Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom)));
-}
-
-function initialView(key: string) {
-  const defaults = { zoom: 100, surface: 50, grid: true, offset: { x: 0, y: 0 } };
-  try {
-    const value = JSON.parse(localStorage.getItem(key) ?? "null");
-    if (Number.isFinite(value?.zoom) && value.zoom >= MIN_ZOOM && value.zoom <= MAX_ZOOM) defaults.zoom = value.zoom;
-    if (Number.isInteger(value?.surface) && value.surface >= 0 && value.surface <= 100) defaults.surface = value.surface;
-    if (typeof value?.grid === "boolean") defaults.grid = value.grid;
-    if (Number.isFinite(value?.offset?.x) && Number.isFinite(value?.offset?.y)) defaults.offset = { x: value.offset.x, y: value.offset.y };
-  } catch { /* As preferências são opcionais. */ }
-  return defaults;
-}
-
-/** Avança para o próximo múltiplo de 25%, mesmo partindo de um zoom livre (roda ou pinça). */
-function stepZoom(zoom: number, direction: 1 | -1) {
-  const next = direction > 0 ? Math.floor(zoom / ZOOM_STEP + 1e-9) * ZOOM_STEP + ZOOM_STEP
-    : Math.ceil(zoom / ZOOM_STEP - 1e-9) * ZOOM_STEP - ZOOM_STEP;
-  return clampZoom(next);
-}
-
-function zoomView(view: BoardView, zoom: number, anchor: Point): BoardView {
-  const next = clampZoom(zoom);
-  if (next === view.zoom) return view;
-  const ratio = next / view.zoom;
-  return {
-    zoom: next,
-    offset: {
-      x: round(anchor.x - (anchor.x - view.offset.x) * ratio),
-      y: round(anchor.y - (anchor.y - view.offset.y) * ratio),
-    },
-  };
 }
 
 const instructions: Record<Tool, string> = {
@@ -149,7 +87,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
   const [strokeWidths, setStrokeWidths] = useState({ pencil: 3, marker: 18, erase: 16 });
   const [selection, setSelectedIds] = useState<string[]>([]);
   const viewKey = `whiteboard:view:${server ? "server" : "local"}:${boardId}`;
-  const [view] = useState(() => initialView(viewKey + ":settings"));
+  const [view] = useState(() => readViewSettings(viewKey + ":settings"));
   const [surfacePercent, setSurfacePercent] = useState(view.surface);
   const [focusMode, setFocusMode] = useState(false);
   const surface = getBoardSurface(surfacePercent);
@@ -166,7 +104,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
     window.addEventListener("keydown", focusShortcut);
     return () => window.removeEventListener("keydown", focusShortcut);
   }, []);
-  const [showGrid, setShowGrid] = useState(view.grid);
+  const [pattern, setPattern] = useState(view.pattern);
   const [{ zoom, offset }, setView] = useState<BoardView>(() => ({ zoom: view.zoom, offset: view.offset }));
   const [alignment, setAlignment] = useState<Alignment>("free");
   const [menu, setMenu] = useState<Point>();
@@ -186,7 +124,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
   const pdfTask = useRef<AbortController | null>(null);
   const [pdfStatus, setPdfStatus] = useState("");
   useEffect(() => () => pdfTask.current?.abort(), []);
-  const board = useWhiteboard(storage);
+  const board = useBoard(storage);
   const [draftActive, setDraftActive] = useState(false);
   const { replaced, replacedAnother, blocked } = useBoardTab(`${server ? "server" : "local"}:${boardId}`, board.dirty || draftActive || importing);
   const tabNotice = useRef<HTMLDialogElement>(null);
@@ -275,11 +213,13 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
     if (disabled) return;
     const timer = setTimeout(() => {
       try {
-        localStorage.setItem(viewKey + ":settings", JSON.stringify({ surface: surfacePercent, grid: showGrid, zoom, offset }));
+        localStorage.setItem(viewKey + ":settings", JSON.stringify({
+          surface: surfacePercent, pattern, grid: pattern === "grid", zoom, offset,
+        }));
       } catch { /* O desenho continua disponível sem preferências. */ }
     }, 300);
     return () => clearTimeout(timer);
-  }, [viewKey, surfacePercent, showGrid, zoom, offset, disabled]);
+  }, [viewKey, surfacePercent, pattern, zoom, offset, disabled]);
 
   function canvasCenter(): Point {
     const bounds = boardArea.current?.querySelector(".quadro")?.getBoundingClientRect();
@@ -643,7 +583,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
     <main ref={editor} className="app board-editor" data-night={surface.dark} data-focus={focusMode}>
       {focusMode && <button className="leave-focus" onClick={() => setFocusMode(false)}>Sair do foco · Esc</button>}
       <header className="app-header">
-        <div className="studio-brand"><b aria-hidden="true">W</b>Whiteboard</div>
+        <Brand />
         <h1 className="board-title" title={boardName}>{boardName}</h1>
         <div className="board-library">
           {navigation?.(board.dirty || importing || replaced)}
@@ -677,30 +617,14 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
             </summary>
             <div className="board-action-list">
               <button className="mobile-focus" type="button" onClick={event => { closeBoardActions(event.currentTarget); setFocusMode(true); }}>Modo foco</button>
-              <div className="board-appearance">
-                <label className="board-surface">
-                  <span className="surface-label">Fundo</span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    step={1}
-                    value={surfacePercent}
-                    aria-label="Fundo da lousa"
-                    aria-valuetext={`${surfacePercent}%`}
-                    onChange={(event) => setSurfacePercent(event.currentTarget.valueAsNumber)}
-                  />
-                  <span aria-hidden="true">{surfacePercent}%</span>
-                </label>
-                <label className="board-grid-toggle">
-                  <input type="checkbox" checked={showGrid} onChange={(event) => setShowGrid(event.currentTarget.checked)} />
-                  Mostrar grade
-                </label>
-                <label className="board-grid-toggle" title="Ignore a palma da mão ao escrever com uma caneta digital">
-                  <input type="checkbox" checked={penOnly} onChange={event => setPenOnly(event.target.checked)} />
-                  Rejeitar toque da palma
-                </label>
-              </div>
+              <BoardAppearance
+                surface={surfacePercent}
+                onSurfaceChange={setSurfacePercent}
+                pattern={pattern}
+                onPatternChange={setPattern}
+                penOnly={penOnly}
+                onPenOnlyChange={setPenOnly}
+              />
               <button type="button" disabled={disabled || !board.shapes.length} onClick={(event) => {
                 const rect = event.currentTarget.getBoundingClientRect();
                 closeBoardActions(event.currentTarget);
@@ -851,7 +775,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
             setMenu({ x: event.clientX, y: event.clientY });
           }}
           onPointerDownCapture={(event) => {
-            if (event.button === 0 && event.target instanceof Element && event.target.matches(".quadro, .board-stage canvas")) {
+            if (event.pointerType !== "touch" && event.button === 0 && event.target instanceof Element && event.target.matches(".quadro, .board-stage canvas")) {
               event.currentTarget.focus({ preventScroll: true });
             }
           }}
@@ -863,7 +787,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
             zoomTo((value) => stepZoom(value, zoomIn ? 1 : -1));
           }}
         >
-          <Whiteboard
+          <BoardCanvas
             eraseWhole={eraseWhole}
             recognizeShapes={recognizeShapes}
             penOnly={penOnly}
@@ -881,7 +805,7 @@ export function Editor({ boardId, boardName, storage, server, deleting, deleteDi
             onViewChange={changeView}
             alignment={alignment}
             surface={surface}
-            showGrid={showGrid}
+            pattern={pattern}
             onErase={eraseAt}
             selectedIds={exportingPng ? [] : selectedIds}
             onSelect={setSelectedIds}

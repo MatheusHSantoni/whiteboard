@@ -3,7 +3,7 @@ import type { Shape } from "../types/shapes";
 import { BoardConflictError, type BoardStorage } from "../utils/boardLibrary";
 import { createHistory, recordEdit, redoEdit, undoEdit } from "../utils/boardHistory";
 
-export function useWhiteboard(storage: BoardStorage) {
+export function useBoard(storage: BoardStorage) {
   const [{ shapes, previous, next, group }, setHistory] = useState(() => createHistory());
   const lastWrite = useRef(-Infinity);
   const [savedShapes, setSavedShapes] = useState<Shape[]>(shapes);

@@ -1,4 +1,5 @@
 import Rulers from "./Rulers";
+import { patternSize, pinchView, startPinch, touchPair, type BoardPattern, type PinchStart } from "../../utils/boardView";
 import { align, type Alignment } from "./alignment";
 import { recognizeStroke } from "./recognizeStroke";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
@@ -72,7 +73,7 @@ type PanGesture = {
   origin: Point;
 };
 
-type WhiteboardProps = {
+type BoardCanvasProps = {
   loading: boolean;
   onDraftChange: (active: boolean) => void;
   onRotate: (id: string, degrees: number) => void;
@@ -91,7 +92,7 @@ type WhiteboardProps = {
   onViewChange: (offset: Point, scale?: number) => void;
   alignment: Alignment;
   surface: { color: string; dark: boolean };
-  showGrid: boolean;
+  pattern: BoardPattern;
   onErase: (ids: string[], from: Point, to: Point, radius: number, historyGroup: symbol) => void;
   selectedIds: string[];
   onSelect: (ids: string[]) => void;
@@ -135,26 +136,42 @@ function selectionBounds(start: Point, end: Point) {
   };
 }
 
-export default function Whiteboard({
+export default function BoardCanvas({
   loading, onDraftChange, onRotate, eraseWhole, recognizeShapes, penOnly, viewKey, exportingPng, onAddMany,
-  layer, tool, drawingStyle, strokeWidth, scale, offset, onViewChange, alignment, surface, showGrid, onErase, selectedIds, onSelect,
+  layer, tool, drawingStyle, strokeWidth, scale, offset, onViewChange, alignment, surface, pattern, onErase, selectedIds, onSelect,
   shapes, disabled, onAdd, onTextEdit, onMove, onImageResize, onResize, onTextResize, onNoteResize, onArrowBend, onConnectorEnd,
-}: WhiteboardProps) {
+}: BoardCanvasProps) {
   const container = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = container.current;
+    if (!element) return;
+    function preventPageGesture(event: Event) {
+      if (event.target instanceof Element && event.target.closest(".inline-text-editor, input, textarea")) return;
+      if ("touches" in event && (event as TouchEvent).touches.length < 2) return;
+      if (event.cancelable) event.preventDefault();
+    }
+    // Safari pode reconhecer uma pinça do navegador independentemente dos PointerEvents.
+    const events = ["touchstart", "touchmove", "gesturestart", "gesturechange"] as const;
+    for (const event of events) element.addEventListener(event, preventPageGesture, { passive: false });
+    return () => {
+      for (const event of events) element.removeEventListener(event, preventPageGesture);
+    };
+  }, []);
   const [panning, setPanning] = useState(false);
   const panGesture = useRef<PanGesture | null>(null);
   const pen = useRef<number | null>(null);
   const touches = useRef(new Map<number, Point>());
-  const pinch = useRef<{distance:number; anchor:Point; scale:number} | null>(null);
-  function touchPair() {
-    const [a,b] = touches.current.values();
-    if (!a || !b) return;
-    return { distance: Math.max(1, Math.hypot(a.x-b.x,a.y-b.y)), x:(a.x+b.x)/2, y:(a.y+b.y)/2 };
-  }
-  function releasePointer(id:number) {
+  const pinch = useRef<PinchStart | null>(null);
+  // Depois de uma pinça, os dedos remanescentes não devem desenhar nem editar.
+  const suppressTouch = useRef(false);
+
+  function releasePointer(id: number) {
     if (pen.current === id) pen.current = null;
-    if (touches.current.delete(id) && touches.current.size < 2) pinch.current = null;
+    if (!touches.current.delete(id)) return;
+    pinch.current = null;
+    if (touches.current.size === 0) suppressTouch.current = false;
   }
+
   const eraseGesture = useRef<EraseGesture | null>(null);
   const touchText = useRef<{ pointerId: number; start: Point; hit?: string } | null>(null);
   const eraserRadius = (tool === "erase" ? strokeWidth ?? 16 : 16) / 2;
@@ -550,31 +567,37 @@ export default function Whiteboard({
       className={`quadro quadro--${tool}${panning ? " quadro--panning" : ""}`}
       aria-label="Área de desenho"
       data-surface={surface.dark ? "dark" : undefined}
-      data-grid={showGrid ? undefined : "hidden"}
+      data-pattern={pattern}
       style={{
         cursor: panning ? "grabbing" : tool === "hand" ? "grab" : tool === "erase" ? getEraserCursor(eraserRadius) : undefined,
         backgroundColor: surface.color,
-        backgroundSize: `${20 * scale}px ${20 * scale}px`,
+        backgroundSize: patternSize(pattern, scale),
         backgroundPosition: `${offset.x}px ${offset.y}px`,
       }}
       onPointerDownCapture={(event) => {
         if (disabled || textPosition) return;
         if (event.pointerType === "pen") pen.current = event.pointerId;
         if (event.pointerType === "touch") {
-          if (pen.current !== null || event.width > 48 || event.height > 48) {
+          if (pen.current !== null) {
             event.preventDefault();
             event.stopPropagation();
             return;
           }
+
+          // A área de contato reportada pelo iPad varia: não a use para identificar a palma.
           const bounds = event.currentTarget.getBoundingClientRect();
-          touches.current.set(event.pointerId, {x:event.clientX-bounds.left, y:event.clientY-bounds.top});
-          const pair = touchPair();
-          if (pair || (penOnly && tool !== "hand")) {
+          touches.current.set(event.pointerId, {
+            x: event.clientX - bounds.left,
+            y: event.clientY - bounds.top,
+          });
+          const pair = touchPair(touches.current.values());
+          if (pair || suppressTouch.current || (penOnly && tool !== "hand")) {
             event.preventDefault();
             event.stopPropagation();
             event.currentTarget.setPointerCapture(event.pointerId);
-            if (pair) {
-              pinch.current = { distance:pair.distance, scale, anchor:{x:(pair.x-offset.x)/scale, y:(pair.y-offset.y)/scale} };
+            if (pair && !suppressTouch.current) {
+              pinch.current = startPinch(pair, offset, scale);
+              suppressTouch.current = true;
               setGesture(null);
               setGuides({});
               panGesture.current = null;
@@ -602,19 +625,31 @@ export default function Whiteboard({
       onPointerMoveCapture={(event) => {
         if (!touches.current.has(event.pointerId)) return;
         const bounds = event.currentTarget.getBoundingClientRect();
-        touches.current.set(event.pointerId, {x:event.clientX-bounds.left,y:event.clientY-bounds.top});
-        const start = pinch.current, pair = touchPair();
-        if (!start || !pair) return;
+        touches.current.set(event.pointerId, {
+          x: event.clientX - bounds.left,
+          y: event.clientY - bounds.top,
+        });
+        if (!suppressTouch.current) return;
+        event.preventDefault();
         event.stopPropagation();
-        const zoom = Math.max(.01,Math.min(5,Math.round(100*start.scale*pair.distance/start.distance)/100));
-        onViewChange({ x: pair.x - start.anchor.x * zoom, y: pair.y - start.anchor.y * zoom }, zoom);
+        const start = pinch.current;
+        const pair = touchPair(touches.current.values());
+        if (!start || !pair) return;
+        const view = pinchView(start, pair);
+        onViewChange(view.offset, view.zoom / 100);
       }}
       onPointerUpCapture={event => {
+        const wasPinching = suppressTouch.current && touches.current.has(event.pointerId);
         releasePointer(event.pointerId);
+        if (wasPinching) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
         const pending = touchText.current;
         if (pending?.pointerId === event.pointerId) {
           touchText.current = null;
-          if (!disabled && !textPosition) beginText(pending.start,pending.hit);
+          if (!disabled && !textPosition) beginText(pending.start, pending.hit);
         }
       }}
       onPointerCancelCapture={event => {

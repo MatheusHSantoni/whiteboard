@@ -1,6 +1,6 @@
 {
-  "name": "Whiteboard",
-  "short_name": "Whiteboard",
+  "name": "Bboard",
+  "short_name": "Bboard",
   "lang": "pt-BR",
   "start_url": "/",
   "display": "standalone",

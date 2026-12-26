@@ -21,8 +21,8 @@ before(async () => {
   writeFileSync(join(folder, "dist", "manifest.webmanifest"), "{}");
   child = spawn(process.execPath, [serverFile], {
     cwd: folder,
-    env: { ...process.env, WHITEBOARD_USER: "prof", WHITEBOARD_PASSWORD: "segredo", TRUST_PROXY: "1",
-      WHITEBOARD_DB: join(folder, "test.sqlite"), PORT: "0", HOST: "127.0.0.1" },
+    env: { ...process.env, BBOARD_USER: "prof", BBOARD_PASSWORD: "segredo", TRUST_PROXY: "1",
+      BBOARD_DB: join(folder, "test.sqlite"), PORT: "0", HOST: "127.0.0.1" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   const port = await new Promise((resolve, reject) => {
@@ -49,7 +49,7 @@ after(async () => {
 
 const call = (path, { method = "GET", body, headers = {} } = {}) => fetch(base + path, {
   method,
-  headers: { Authorization: auth, ...(body !== undefined && { "Content-Type": "application/json", "X-Whiteboard": "1" }), ...headers },
+  headers: { Authorization: auth, ...(body !== undefined && { "Content-Type": "application/json", "X-Bboard": "1" }), ...headers },
   body: body === undefined ? undefined : JSON.stringify(body),
 });
 
@@ -93,4 +93,14 @@ test("bloqueia o endereço após 20 senhas erradas sem afetar outros clientes", 
   }
   assert.equal((await call("/", { headers: attacker })).status, 429);
   assert.equal((await call("/", { headers: { "X-Forwarded-For": "198.51.100.7" } })).status, 200);
+});
+
+
+test("exige cabeçalho da aplicação em escritas e mantém compatibilidade com versões antigas", async () => {
+  const body = { name: "Compatibilidade", shapes: [] };
+  assert.equal((await call("/api/boards", { method: "POST", body, headers: { "X-Bboard": "0" } })).status, 403);
+  const compatible = await call("/api/boards", { method: "POST", body, headers: {
+    "X-Bboard": "0", "X-Whiteboard": "1",
+  } });
+  assert.equal(compatible.status, 201);
 });

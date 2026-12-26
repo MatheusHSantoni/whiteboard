@@ -623,16 +623,40 @@ button:focus-visible {
   position: relative;
   flex: 1;
   overflow: hidden;
-  background: radial-gradient(circle, #ded9e3 1px, transparent 1px) 0 0 / 20px 20px #fffdf3;
+  background-color: #fffdf3;
+  --guide-color: #cdd5df;
+}
+
+.quadro,
+.board-stage,
+.board-stage canvas {
   touch-action: none;
 }
 
 .board-stage { position: absolute; inset: 0; }
-.quadro[data-surface="dark"] {
-  background-image: radial-gradient(circle, #414141 1px, transparent 1px);
-}
 
-.quadro[data-grid="hidden"] { background-image: none; }
+.quadro[data-surface="dark"] { --guide-color: #414141; }
+.quadro[data-pattern="grid"] {
+  background-image: radial-gradient(circle, var(--guide-color) 0.85px, transparent 1px);
+}
+.quadro[data-pattern="lines"] {
+  background-image: linear-gradient(to bottom, var(--guide-color) 1px, transparent 1px);
+}
+.quadro[data-pattern="none"] { background-image: none; }
+
+.library-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.library-brand img, .studio-brand img {
+  object-fit: contain;
+  border-radius: 6px;
+  background: #101014;
+  flex-shrink: 0;
+}
+.library-brand img { width: 44px; height: 44px; }
+.studio-brand img { width: 36px; height: 36px; }
 
 .selection-announcement {
   position: absolute;

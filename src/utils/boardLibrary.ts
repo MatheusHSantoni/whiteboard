@@ -18,7 +18,7 @@ async function request<T>(path: string, method = "GET", body?: unknown): Promise
     method,
     headers: body === undefined ? undefined : {
       "Content-Type": "application/json",
-      "X-Whiteboard": "1",
+      "X-Bboard": "1",
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -85,7 +85,7 @@ export async function readBackup(file: File): Promise<Shape[]> {
   const backup = JSON.parse(await file.text());
   const shapes: unknown = backup?.shapes;
   if (backup?.version !== BACKUP_VERSION || !isImportableBoard(shapes)) {
-    throw new Error("O arquivo não contém um quadro do Whiteboard.");
+    throw new Error("O arquivo não contém um quadro do Bboard.");
   }
   await validateBoardImages(shapes);
   return shapes;
@@ -101,7 +101,7 @@ export async function downloadBackup(shapes: Shape[]) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = "board.whiteboard.json";
+  link.download = "board.bboard.json";
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
